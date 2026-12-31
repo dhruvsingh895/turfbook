@@ -1,0 +1,19 @@
+{
+  "name": "turfbook-e2e",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Mobile-viewport Playwright E2E suite for TurfBook (isolated _e2e database + Redis DB 2).",
+  "scripts": {
+    "test": "playwright test",
+    "test:headed": "playwright test --headed",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^26.6.12",
+    "@types/pg": "^8.23.1",
+    "dotenv": "^18.0.10",
+    "pg": "^8.23.1",
+    "typescript": "^7.1.2"
+  }
+}

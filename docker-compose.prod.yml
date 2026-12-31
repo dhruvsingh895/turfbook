@@ -1,0 +1,191 @@
+# Production/demo Compose stack (Stage 8).
+#
+# Usage (from the repo root, with secrets in a git-ignored .env.production):
+#   docker compose --env-file .env.production -f docker-compose.prod.yml up -d --build
+#   docker compose --env-file .env.production -f docker-compose.prod.yml --profile monitoring up -d
+#
+# Only the web gateway (8080) and loopback-only Mailpit UI / Prometheus ports
+# are published. Postgres, Redis, the API, backup, and migrate talk over the
+# private Compose network.
+
+name: turfbook-prod
+
+x-api-build: &api-build
+  context: .
+  dockerfile: api/Dockerfile
+
+x-web-build: &web-build
+  context: ./web
+  dockerfile: Dockerfile
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+x-app-env: &app-env
+  NODE_ENV: production
+  DATABASE_URL: postgres://${POSTGRES_USER:?POSTGRES_USER is required}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@postgres:5432/${POSTGRES_DB:?POSTGRES_DB is required}
+  REDIS_URL: redis://:${REDIS_PASSWORD:?REDIS_PASSWORD is required}@redis:6379/0
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER is required}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB is required}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+    logging: *default-logging
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD is required}
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?REDIS_PASSWORD is required}
+    command: ["sh", "-c", "exec redis-server --appendonly yes --requirepass \"$$REDIS_PASSWORD\""]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    logging: *default-logging
+
+  migrate:
+    build: *api-build
+    image: ${API_IMAGE:-turfbook-api:local}
+    env_file: .env.production
+    environment: *app-env
+    command: ["node", "dist/scripts/migrate-cli.js"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+    # The API image healthcheck targets the API server, which this one-shot
+    # migration service does not run.
+    healthcheck:
+      disable: true
+    logging: *default-logging
+
+  api:
+    build: *api-build
+    image: ${API_IMAGE:-turfbook-api:local}
+    env_file: .env.production
+    environment:
+      <<: *app-env
+      PORT: "3000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    expose:
+      - "3000"
+    restart: unless-stopped
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    logging: *default-logging
+
+  web:
+    build: *web-build
+    image: ${WEB_IMAGE:-turfbook-web:local}
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "${WEB_PORT:-8080}:8080"
+    restart: unless-stopped
+    logging: *default-logging
+
+  backup:
+    build: *api-build
+    image: ${API_IMAGE:-turfbook-api:local}
+    env_file: .env.production
+    environment:
+      <<: *app-env
+      BACKUP_DIR: /backups
+      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-14}
+      BACKUP_INTERVAL_SECONDS: ${BACKUP_INTERVAL_SECONDS:-86400}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        while true; do
+          echo "backup: starting at $$(date -u +%Y-%m-%dT%H:%M:%SZ)";
+          node dist/scripts/backup-postgres.js || echo "backup: failed; will retry next interval" >&2;
+          sleep "$${BACKUP_INTERVAL_SECONDS:-86400}";
+        done
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    volumes:
+      - backups_data:/backups
+    restart: unless-stopped
+    healthcheck:
+      disable: true
+    logging: *default-logging
+
+  # Demo SMTP capture. The UI is bound to loopback only; set SMTP_HOST/SMTP_PORT
+  # in .env.production to a real provider for actual outbound email.
+  mailpit:
+    image: axllent/mailpit:latest
+    restart: unless-stopped
+    environment:
+      MP_MAX_MESSAGES: 500
+      MP_SMTP_AUTH_ACCEPT_ANY: 1
+      MP_SMTP_AUTH_ALLOW_INSECURE: 1
+    ports:
+      - "127.0.0.1:${MAILPIT_UI_PORT:-8026}:8025"
+    logging: *default-logging
+
+  # Optional: enable with `--profile monitoring`. Prometheus scrapes the API on
+  # the private network and evaluates deploy/prometheus/alerts.yml.
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    profiles: ["monitoring"]
+    restart: unless-stopped
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--storage.tsdb.retention.time=15d"
+    volumes:
+      - ./deploy/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./deploy/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus_data:/prometheus
+    ports:
+      - "127.0.0.1:${PROMETHEUS_PORT:-9090}:9090"
+    depends_on:
+      api:
+        condition: service_healthy
+    logging: *default-logging
+
+volumes:
+  postgres_data:
+  redis_data:
+  backups_data:
+  prometheus_data:

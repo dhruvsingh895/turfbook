@@ -1,0 +1,18 @@
+# Root build context is used only for the API image; keep it small and secret-free.
+.git
+.github
+**/node_modules
+**/dist
+api/tests
+e2e
+web
+docs
+backups
+*.log
+.env
+.env.*
+!.env.example
+!.env.production.example
+docker-compose.yml
+docker-compose.prod.yml
+README.md

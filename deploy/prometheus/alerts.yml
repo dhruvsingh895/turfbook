@@ -1,0 +1,92 @@
+groups:
+  - name: turfbook-operational
+    rules:
+      - alert: TurfBookApiDown
+        expr: up{job="turfbook-api"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "TurfBook API metrics scrape is failing"
+          description: "Prometheus has failed to scrape the TurfBook API for more than one minute."
+
+      - alert: TurfBookMetricsDatabaseUnavailable
+        expr: turfbook_db_up == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "TurfBook API cannot read database signals"
+          description: "The /metrics endpoint returned turfbook_db_up=0 for more than one minute; check Postgres and API logs."
+
+      - alert: TurfBookWebhookFailures
+        expr: turfbook_webhook_failed_events > 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "TurfBook has failed webhook events"
+          description: "{{ $value }} webhook inbox row(s) are in FAILED state. Inspect webhook logs and run reconciliation."
+
+      - alert: TurfBookStaleWebhooks
+        expr: turfbook_webhook_stale_events > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "TurfBook webhook events are stuck unprocessed"
+          description: "{{ $value }} webhook inbox row(s) have been RECEIVED/PROCESSING for over five minutes."
+
+      - alert: TurfBookOpenReconciliationIssues
+        expr: turfbook_reconciliation_open_issues > 0
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "TurfBook has open reconciliation issues"
+          description: "{{ $value }} reconciliation issue(s) are OPEN. Review /api/v1/admin/reconciliation/issues."
+
+      - alert: TurfBookFailedRefunds
+        expr: turfbook_refunds_failed > 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "TurfBook has failed refunds"
+          description: "{{ $value }} refund attempt(s) are FAILED. Retry failed refunds from the admin console."
+
+      - alert: TurfBookHoldExpiryBacklog
+        expr: turfbook_hold_expiry_backlog > 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "TurfBook expired holds are piling up"
+          description: "{{ $value }} HELD reservation(s) are past hold_expires_at. Check the expiry sweeper worker."
+
+      - alert: TurfBookOutboxBacklog
+        expr: turfbook_outbox_backlog > 100
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "TurfBook outbox backlog is high"
+          description: "{{ $value }} due/in-flight outbox messages are pending. Check the outbox dispatcher and SMTP worker."
+
+      - alert: TurfBookOutboxStalled
+        expr: turfbook_outbox_oldest_pending_seconds > 600
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "TurfBook outbox is stalled"
+          description: "The oldest due outbox message has been waiting {{ $value }} seconds."
+
+      - alert: TurfBookOutboxFailures
+        expr: turfbook_outbox_failed > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "TurfBook outbox has terminal failures"
+          description: "{{ $value }} outbox message(s) are in terminal FAILED state. Inspect outbox_messages.last_error."
