@@ -2368,11 +2368,13 @@ input[type='checkbox'] {
 
 .admin-list {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
 }
 
 .admin-card.panel {
   padding: 1.15rem 1.25rem;
+  min-width: 0;
 }
 
 .admin-card.panel > * + * {
@@ -2384,6 +2386,18 @@ input[type='checkbox'] {
   align-items: flex-start;
   justify-content: space-between;
   gap: 0.75rem;
+}
+
+.admin-card-head > div {
+  min-width: 0;
+}
+
+.admin-card-head > .badge {
+  flex-shrink: 0;
+}
+
+.admin-card-head p {
+  overflow-wrap: anywhere;
 }
 
 .admin-card-head h3 {

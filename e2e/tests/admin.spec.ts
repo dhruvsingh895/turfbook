@@ -41,14 +41,16 @@ test('admin reviews owner applications, runs reconciliation, and searches the au
     kolkataStartAt(futureLocalDate(3), '06:00'),
   );
 
-  // Two pending applications for the UI review flows.
-  const approveApplicant = await registerAccount('appapprove', 'Applicant');
+  // Two pending applications for the UI review flows. The long email local
+  // parts make sure the applicant line wraps instead of widening the card on
+  // narrow screens regardless of platform font metrics.
+  const approveApplicant = await registerAccount('appapprovelongaddress', 'Applicant');
   await approveApplicant.client.submitOwnerApplication(
     'E2E Approved Sports',
     '+91 9000000002',
     'Approve this application.',
   );
-  const rejectApplicant = await registerAccount('appreject', 'Applicant');
+  const rejectApplicant = await registerAccount('apprejectverylongaddress', 'Applicant');
   await rejectApplicant.client.submitOwnerApplication(
     'E2E Rejected Sports',
     '+91 9000000003',
