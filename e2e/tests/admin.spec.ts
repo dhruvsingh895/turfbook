@@ -107,14 +107,23 @@ test('admin reviews owner applications, runs reconciliation, and searches the au
   // and verify the page's polling shows the completed run summary.
   await page.getByRole('tab', { name: 'Reconciliation' }).click();
   await expect(page.locator('[data-testid="reconciliation-section"]')).toBeVisible();
+  const queuedRun = page.waitForResponse(
+    (res) =>
+      res.url().includes('/api/v1/admin/reconciliation/runs') &&
+      res.request().method() === 'POST' &&
+      res.status() === 202,
+  );
   await page.getByTestId('start-reconciliation-run').click();
-  await expect(page.getByTestId('reconciliation-run-waiting')).toBeVisible();
+  await queuedRun;
+  // The page polls the new run immediately, so the transient "waiting" line
+  // can be replaced by the RUNNING run summary before an assertion sees it.
+  const summary = page.getByTestId('reconciliation-run-summary');
+  await expect(summary).toBeVisible({ timeout: 15_000 });
+  await expect(summary.locator('.badge-running')).toBeVisible();
   const processed = await processReconciliation();
   expect(processed.data.length).toBeGreaterThanOrEqual(1);
   expect(processed.data[0]?.status).toBe('COMPLETED');
-  const summary = page.getByTestId('reconciliation-run-summary');
-  await expect(summary).toBeVisible({ timeout: 15_000 });
-  await expect(summary.locator('.badge-completed')).toBeVisible();
+  await expect(summary.locator('.badge-completed')).toBeVisible({ timeout: 15_000 });
   await expect(
     page.getByText(/Reconciliation run completed: checked \d+ payments? and \d+ refunds?;/),
   ).toBeVisible({ timeout: 15_000 });
