@@ -2,8 +2,8 @@
 
 This guide covers observability, alerts, backups and restore drills, the
 production Docker Compose stack, and CI/CD for TurfBook. It records what was
-verified locally on 2026-12-31 and what still requires a real GitHub remote or
-hosting provider.
+verified locally on 2026-12-31, the GitHub CI and GHCR results from 2026-12-31
+to 2027-01-01, and what still requires a hosting provider.
 
 ## 1. Local development vs production stack
 
@@ -379,20 +379,30 @@ and `WEB_IMAGE=ghcr.io/<owner>/turfbook-web:<tag>` in `.env.production`, and use
 `docker compose ... pull api web && docker compose ... up -d` instead of
 `--build`.
 
-**Verified on GitHub (2026-12-31):** CI run `53019542695` on `16efc98` passed
-all four jobs on `ubuntu-latest` (API: typecheck, 152 tests against Postgres 17
-+ Redis 7, build; web: typecheck + build; mobile E2E: 6 tests with bundled
-Chromium on Linux; docker: Compose config + API/web image builds). Two issues
-surfaced only on Linux and were fixed: the admin application card grid track
-overflowed by 2 px under Linux fallback fonts (fixed with
-`grid-template-columns: minmax(0, 1fr)`, `min-width: 0`, a non-shrinking badge,
-and wrapping applicant text), and the admin E2E test asserted a transient
-"reconciliation waiting" line that the immediate status poll could replace
-(now waits for the `202` create response and the stable `RUNNING` summary
-before processing the run). Publish workflow dispatch `53019783157` built and
-pushed `ghcr.io/dhruvsingh895/turfbook-api` and
+**Verified on GitHub (2026-12-31 to 2027-01-01):** CI run `53019542695` on
+`16efc98` passed all four jobs on `ubuntu-latest` (API: typecheck, 152 tests
+against Postgres 17 + Redis 7, build; web: typecheck + build; mobile E2E: 6
+tests with bundled Chromium on Linux; docker: Compose config + API/web image
+builds). Two issues surfaced only on Linux and were fixed: the admin
+application card grid track overflowed by 2 px under Linux fallback fonts
+(fixed with `grid-template-columns: minmax(0, 1fr)`, `min-width: 0`, a
+non-shrinking badge, and wrapping applicant text), and the admin E2E test
+asserted a transient "reconciliation waiting" line that the immediate status
+poll could replace (now waits for the `202` create response and the stable
+`RUNNING` summary before processing the run). Publish workflow dispatch
+`53019783157` built and pushed `ghcr.io/dhruvsingh895/turfbook-api` and
 `ghcr.io/dhruvsingh895/turfbook-web` (`latest` + short-SHA tags); the images
 were pulled anonymously and started with Compose.
+
+A later docs commit (`a7d1976`) exposed a third Linux timing race in the player
+E2E test: React Router commits `setSearchParams` navigations in a transition,
+so the URL-to-input mirroring effect in `BrowsePage` could overwrite text typed
+right after a search, and the test's first post-search assertion passed on the
+pre-filter list. `065aa67` suppresses URL mirroring for filter params the form
+applied itself and makes the test wait for the filtered and empty
+`/api/v1/turfs` responses. Local reruns passed the full E2E suite 6/6 (45.5s)
+and the player spec 3/3 with `--repeat-each=3`; CI run `53096281712` on
+`065aa67` passed all four jobs.
 
 **Not yet verified:** a permanent cloud-host/domain/TLS deployment. The current
 live demo uses the local Compose stack (started from the published GHCR images)

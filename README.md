@@ -1017,9 +1017,11 @@ because the API port is not published.
   `turfbook_db_up 1`, and zero-valued gauges. `.env.production`, the stack, and
   volumes were removed after verification.
 - **Published to GitHub; no permanent public host yet:** the source is at
-  <https://github.com/dhruvsingh895/turfbook>. CI run `53019542695` passed all
-  four jobs on GitHub-hosted Ubuntu (API 152 tests, web typecheck/build,
-  Linux bundled-Chromium E2E 6/6, Docker Compose config/build), and publish run
+  <https://github.com/dhruvsingh895/turfbook>. CI run `53019542695` on `16efc98`
+  passed all four jobs on GitHub-hosted Ubuntu (API 152 tests, web
+  typecheck/build, Linux bundled-Chromium E2E 6/6, Docker Compose config/build),
+  and latest CI run `53096281712` on `065aa67` also passed all four jobs after
+  fixing the browse-search timing race described below. Publish run
   `53019783157` pushed `ghcr.io/dhruvsingh895/turfbook-api` and
   `ghcr.io/dhruvsingh895/turfbook-web` (`latest` + short-SHA tags). The local
   production stack was then started from those GHCR images (no local build)
@@ -1051,16 +1053,25 @@ because the API port is not published.
   short SHA, and `latest` (default branch) tags via `docker/metadata-action`
   and `docker/build-push-action`. Hosts can then set `API_IMAGE` / `WEB_IMAGE`
   to those tags and pull instead of building.
-- **Verified on GitHub (2026-12-31):** CI run `53019542695` on `16efc98`
-  passed the API, web, Linux Chromium E2E, and Docker jobs. The first Linux
-  runs surfaced two issues that Windows Edge had masked: the admin application
-  card grid track overflowed by 2 px under Linux fallback fonts (fixed with
-  `grid-template-columns: minmax(0, 1fr)`, `min-width: 0`, a non-shrinking
-  badge, and wrapping applicant text in `.admin-card-head`), and the admin E2E
-  asserted a transient "reconciliation waiting" line that the immediate status
-  poll could replace (the test now waits for the `202` create response and the
-  stable `RUNNING` summary before processing the run). Local reruns after both
-  fixes passed the admin spec 3/3 (repeated) and the full E2E suite 6/6 (48.9s).
+- **Verified on GitHub (2026-12-31 to 2027-01-01):** CI run `53019542695` on
+  `16efc98` passed the API, web, Linux Chromium E2E, and Docker jobs. The first
+  Linux runs surfaced two issues that Windows Edge had masked: the admin
+  application card grid track overflowed by 2 px under Linux fallback fonts
+  (fixed with `grid-template-columns: minmax(0, 1fr)`, `min-width: 0`, a
+  non-shrinking badge, and wrapping applicant text in `.admin-card-head`), and
+  the admin E2E asserted a transient "reconciliation waiting" line that the
+  immediate status poll could replace (the test now waits for the `202` create
+  response and the stable `RUNNING` summary before processing the run). Local
+  reruns after both fixes passed the admin spec 3/3 (repeated) and the full E2E
+  suite 6/6 (48.9s). A later docs commit (`a7d1976`) exposed a third Linux
+  timing race in the player E2E: React Router commits `setSearchParams`
+  navigations in a transition, so the URL-to-input sync effect in `BrowsePage`
+  could overwrite text typed right after a search, and the test's first
+  post-search card assertion passed on the pre-filter list. `065aa67` suppresses
+  URL mirroring for filter params the form applied itself and makes the test
+  wait for the filtered and empty `/api/v1/turfs` responses. Local reruns passed
+  the full E2E suite 6/6 (45.5s) and the player spec 3/3 with
+  `--repeat-each=3`; CI run `53096281712` on `065aa67` passed all four jobs.
 - **GHCR publish verified:** manual dispatch `53019783157` built and pushed
   `ghcr.io/dhruvsingh895/turfbook-api` and `ghcr.io/dhruvsingh895/turfbook-web`
   (`latest` + short-SHA tags); both were pulled anonymously and run locally
@@ -1578,18 +1589,25 @@ npm run restore:drill
 - **Prometheus:** `promtool check config` passed (1 rule file, 10 rules);
   Prometheus reported target `turfbook-api` `up` scraping
   `http://api:3000/metrics`, 10 loaded alert rules, and `turfbook_db_up 1`.
-- **Follow-up on GitHub CI (2026-12-31):** pushed to
+- **Follow-up on GitHub CI (2026-12-31 to 2027-01-01):** pushed to
   <https://github.com/dhruvsingh895/turfbook>. The first Linux Chromium run
   failed the admin applications mobile check (`docScrollWidth 392` vs allowed
   `391`) and the next run exposed a transient-state race in the admin
   reconciliation E2E test. Both were fixed (admin card CSS containment/wrapping
   and waiting for the `202` create response plus the stable `RUNNING` summary).
   Local reruns after the fixes: admin spec 3/3 with `--repeat-each=3`, full E2E
-  6 passed (48.9s), web build clean (CSS 38.60 kB / 8.88 kB gzip, JS unchanged).
-  GitHub CI run `53019542695` on `16efc98` passed all four jobs; publish run
-  `53019783157` pushed both GHCR images. The local production stack was then
-  run from those GHCR images and verified publicly through a Cloudflare Quick
-  Tunnel HTTPS URL with the checks listed above.
+  6 passed (48.9s), web build clean (CSS 38.60 kB / 8.88 kB gzip, JS 391.82 kB
+  / 115.10 kB gzip). GitHub CI run `53019542695` on `16efc98` passed all four
+  jobs; publish run `53019783157` pushed both GHCR images. A later docs commit
+  (`a7d1976`) failed the Linux player E2E on a third timing race: a pending
+  React Router transition could reset the browse search input after typing, and
+  the test asserted a card already visible before filtering. `065aa67` fixes
+  the input sync and makes the test wait for the filtered/empty API responses;
+  local reruns passed full E2E 6/6 (45.5s) and player 3/3 repeated, web JS is
+  now 392.01 kB / 115.17 kB gzip, and CI run `53096281712` on `065aa67` passed
+  all four jobs. The local production stack was then run from those GHCR images
+  and verified publicly through a Cloudflare Quick Tunnel HTTPS URL with the
+  checks listed above.
 - **Not exercised in Stage 8:** permanent cloud-hosted deployment with a custom
   domain/TLS (the current live demo is an ephemeral Cloudflare Quick Tunnel from
   the local Compose stack), real Razorpay test-mode Checkout/live webhooks (the

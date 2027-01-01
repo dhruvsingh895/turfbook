@@ -1289,7 +1289,19 @@ pulled anonymously and run locally with Compose. A Cloudflare Quick Tunnel then
 exposed the stack over public HTTPS, and `/healthz`, `/`, `/api/v1/turfs`, SPA
 fallback, admin login (`HttpOnly; Secure; SameSite=Lax` cookie), `/auth/me`
 `ADMIN`, bad-Origin logout 403, logout 204, post-logout 401, and `ops:check`
-`ok: true` all passed through the tunnel. Permanent cloud hosting with a
-domain/TLS, real Razorpay test keys + live webhook, off-host backups, and
-production-volume restore/load measurements remain pending for Stage 9; the
-tunnel is temporary and served from the dev PC.
+`ok: true` all passed through the tunnel.
+
+**Follow-up addendum (2027-01-01).** After the addendum was pushed as `a7d1976`,
+the Linux E2E job failed in the player search test: React Router commits
+`setSearchParams` navigations in a transition, so the URL-mirroring effect in
+`BrowsePage` could reset controlled search inputs after the user had typed the
+next query, and the test's first post-search card assertion passed on the
+pre-filter list. `065aa67` marks filter params applied by the form itself so the
+URL catch-up no longer overwrites the draft inputs, and makes the test wait for
+the filtered and empty `/api/v1/turfs` responses. Local reruns passed the full
+suite 6/6 (45.5s) and the player spec 3/3 (`--repeat-each=3`); CI run
+`53096281712` on `065aa67` passed all four jobs, with web JS at 392.01 kB /
+115.17 kB gzip. Permanent cloud hosting with a domain/TLS, real Razorpay test
+keys + live webhook, off-host backups, and production-volume restore/load
+measurements remain pending for Stage 9; the tunnel is temporary and served from
+the dev PC.
