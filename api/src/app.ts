@@ -35,7 +35,7 @@ export function createApp(deps: AppDeps): Express {
   app.disable('x-powered-by');
   if (config.trustProxy) app.set('trust proxy', 1);
 
-  const gateway = deps.gateway ?? createPaymentGateway();
+  const gateway = deps.gateway ?? createPaymentGateway(deps.pool);
 
   app.use(helmet());
   app.use(requestContext());
@@ -90,11 +90,11 @@ export function createApp(deps: AppDeps): Express {
 
   api.use('/auth', authRouter(deps.pool, deps.redis));
   api.use('/owner-applications', ownerApplicationsRouter(deps.pool));
-  api.use('/admin', adminRouter(deps.pool, deps.redis));
+  api.use('/admin', adminRouter(deps.pool, deps.redis, gateway));
   api.use('/turfs', turfsRouter(deps.pool));
   api.use('/owner', ownerRouter(deps.pool, deps.redis));
   api.use('/bookings', bookingsRouter(deps.pool, deps.redis, gateway));
-  api.use('/payments', paymentsRouter(deps.pool, gateway));
+  api.use('/payments', paymentsRouter(deps.pool, deps.redis, gateway));
   api.use('/waitlist', waitlistRouter(deps.pool, deps.redis));
 
   app.use('/api/v1', api);

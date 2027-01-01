@@ -52,6 +52,7 @@ export function BookingDetailPage() {
   const [paying, setPaying] = useState(false);
   const [verifying, setVerifying] = useState(false);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
+  const [demoOrder, setDemoOrder] = useState<PaymentOrderDto | null>(null);
 
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [cancelling, setCancelling] = useState(false);
@@ -100,6 +101,7 @@ export function BookingDetailPage() {
   useEffect(() => {
     setBooking(null);
     setPaymentMessage(null);
+    setDemoOrder(null);
     setActionError(null);
     setNotice(null);
     setCancelOutcome(null);
@@ -124,6 +126,46 @@ export function BookingDetailPage() {
     return () => window.clearTimeout(timer);
   }, [booking, countdown.expired, loadBooking]);
 
+  function applyPaymentResult(status: number, data: VerifyPaymentDto, simulated = false) {
+    if (status === 202) {
+      setPaymentMessage({
+        variant: 'info',
+        text: simulated
+          ? `Simulated payment is still pending (booking ${titleCase(data.bookingStatus)}, payment ${titleCase(data.paymentStatus)}). Refresh in a moment.`
+          : `Payment received, but Razorpay has not captured it yet (booking ${titleCase(data.bookingStatus)}, payment ${titleCase(data.paymentStatus)}). We'll confirm it automatically once the gateway captures the payment — refresh in a moment.`,
+      });
+    } else if (data.bookingStatus === 'CONFIRMED') {
+      const refundText = data.refund
+        ? ` A refund of ${formatMoney(data.refund.amountMinor)} is ${titleCase(data.refund.status).toLowerCase()}.`
+        : '';
+      setPaymentMessage({
+        variant: 'success',
+        text: simulated
+          ? `Simulated payment complete — your booking is confirmed. No real money was charged.${refundText}`
+          : `Payment confirmed! Your booking is locked in.${refundText}`,
+      });
+    } else if (
+      data.bookingStatus === 'CANCELLED' ||
+      data.bookingStatus === 'EXPIRED' ||
+      data.paymentStatus === 'UNALLOCATED'
+    ) {
+      const refundText = data.refund
+        ? ` A full${simulated ? ' simulated' : ''} refund of ${formatMoney(data.refund.amountMinor)} was created (${titleCase(data.refund.status)}).`
+        : '';
+      setPaymentMessage({
+        variant: 'warning',
+        text: simulated
+          ? `Simulated payment arrived too late — the hold was no longer valid, so the booking is ${titleCase(data.bookingStatus).toLowerCase()} and the payment is unallocated.${refundText} No slot is reserved and no real money was moved; the simulated refund is processed automatically.`
+          : `Payment arrived too late — the hold was no longer valid, so the booking is ${titleCase(data.bookingStatus).toLowerCase()} and the payment is unallocated.${refundText} No slot is reserved; refunds are processed automatically.`,
+      });
+    } else {
+      setPaymentMessage({
+        variant: 'info',
+        text: `${simulated ? 'Simulated payment' : 'Payment'} response received. Booking: ${titleCase(data.bookingStatus)}, payment: ${titleCase(data.paymentStatus)}.`,
+      });
+    }
+  }
+
   async function verifyPayment(order: PaymentOrderDto, response: RazorpaySuccessResponse) {
     setVerifying(true);
     setActionError(null);
@@ -138,39 +180,7 @@ export function BookingDetailPage() {
           razorpaySignature: response.razorpay_signature,
         },
       });
-      const data = result.data;
-
-      if (result.status === 202) {
-        setPaymentMessage({
-          variant: 'info',
-          text: `Payment received, but Razorpay has not captured it yet (booking ${titleCase(data.bookingStatus)}, payment ${titleCase(data.paymentStatus)}). We'll confirm it automatically once the gateway captures the payment — refresh in a moment.`,
-        });
-      } else if (data.bookingStatus === 'CONFIRMED') {
-        const refundText = data.refund
-          ? ` A refund of ${formatMoney(data.refund.amountMinor)} is ${titleCase(data.refund.status).toLowerCase()}.`
-          : '';
-        setPaymentMessage({
-          variant: 'success',
-          text: `Payment confirmed! Your booking is locked in.${refundText}`,
-        });
-      } else if (
-        data.bookingStatus === 'CANCELLED' ||
-        data.bookingStatus === 'EXPIRED' ||
-        data.paymentStatus === 'UNALLOCATED'
-      ) {
-        const refundText = data.refund
-          ? ` A full refund of ${formatMoney(data.refund.amountMinor)} was created (${titleCase(data.refund.status)}).`
-          : '';
-        setPaymentMessage({
-          variant: 'warning',
-          text: `Payment arrived too late — the hold was no longer valid, so the booking is ${titleCase(data.bookingStatus).toLowerCase()} and the payment is unallocated.${refundText} No slot is reserved; refunds are processed automatically.`,
-        });
-      } else {
-        setPaymentMessage({
-          variant: 'info',
-          text: `Payment response received. Booking: ${titleCase(data.bookingStatus)}, payment: ${titleCase(data.paymentStatus)}.`,
-        });
-      }
+      applyPaymentResult(result.status, result.data);
     } catch (error) {
       if (error instanceof ApiError && error.code === 'PAYMENT_GATEWAY_ERROR') {
         setPaymentMessage({
@@ -195,6 +205,30 @@ export function BookingDetailPage() {
     }
   }
 
+  async function handleDemoConfirm() {
+    if (!booking || !demoOrder || verifying) return;
+    setVerifying(true);
+    setActionError(null);
+    setNotice(null);
+    setPaymentMessage(null);
+    try {
+      const result = await api<VerifyPaymentDto>('/payments/demo/confirm', {
+        method: 'POST',
+        body: { orderId: demoOrder.razorpayOrderId },
+      });
+      setDemoOrder(null);
+      applyPaymentResult(result.status, result.data, true);
+    } catch (error) {
+      setPaymentMessage({
+        variant: 'error',
+        text: errorMessage(error, 'Simulated payment failed. Please try again.'),
+      });
+    } finally {
+      setVerifying(false);
+      await loadBooking({ silent: true });
+    }
+  }
+
   async function handlePay() {
     if (!booking || paying || verifying || checkoutOpen) return;
     setActionError(null);
@@ -209,6 +243,10 @@ export function BookingDetailPage() {
       );
       const order = orderResult.data;
 
+      if (order.provider === 'demo' || order.simulated) {
+        setDemoOrder(order);
+        return;
+      }
       if (order.razorpayOrderId.startsWith('order_fake_')) {
         setPaymentMessage({
           variant: 'warning',
@@ -269,7 +307,7 @@ export function BookingDetailPage() {
           setActionError(errorMessage(error, 'Could not start payment.'));
         }
       } else {
-        setActionError(errorMessage(error, 'Could not open Razorpay Checkout.'));
+        setActionError(errorMessage(error, 'Could not start payment.'));
       }
     } finally {
       setPaying(false);
@@ -542,6 +580,42 @@ export function BookingDetailPage() {
                   refresh the status to see the final state, or pick another slot from the turf
                   page.
                 </p>
+              ) : demoOrder ? (
+                <div className="demo-payment-box" role="group" aria-label="Simulated demo payment">
+                  <p className="eyebrow">Demo mode · Simulated payment</p>
+                  <p>
+                    <strong>No real money will be charged.</strong> No card, UPI, or bank details
+                    are needed. This public demo uses a simulated gateway: continue below to mark
+                    the booking as paid and confirm it.
+                  </p>
+                  <p className="muted small">
+                    Amount {formatMoney(booking.amountMinor)} · Order reference{' '}
+                    <span className="mono">{demoOrder.razorpayOrderId}</span>
+                  </p>
+                  <div className="demo-payment-actions">
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-block btn-large"
+                      onClick={() => void handleDemoConfirm()}
+                      disabled={busyPayment}
+                    >
+                      {verifying ? 'Simulating payment…' : 'Simulate successful payment'}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-block"
+                      onClick={() => {
+                        setDemoOrder(null);
+                        setNotice(
+                          'Demo payment cancelled. Your hold is still active until the countdown ends.',
+                        );
+                      }}
+                      disabled={busyPayment}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
               ) : (
                 <>
                   <button
@@ -559,9 +633,9 @@ export function BookingDetailPage() {
                           : `Pay ${formatMoney(booking.amountMinor)} securely`}
                   </button>
                   <p className="muted small">
-                    You&apos;ll complete payment in Razorpay Checkout (test mode). Card/UPI
-                    details are entered there and never touch TurfBook. Your booking is confirmed
-                    only after the server verifies the payment.
+                    The next step opens Razorpay Checkout (test mode) or a clearly labelled
+                    simulated demo payment panel. Card/UPI details are never entered on TurfBook,
+                    and your booking is confirmed only after the server verifies the payment.
                   </p>
                 </>
               )}
@@ -588,6 +662,10 @@ export function BookingDetailPage() {
               </p>
               <p className="muted small">
                 Your slot is locked in. Show your booking reference at the turf.
+              </p>
+              <p className="muted small">
+                Payments are Razorpay test-mode or clearly labelled simulated demo payments;
+                no real money moves.
               </p>
             </div>
           )}

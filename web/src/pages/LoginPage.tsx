@@ -100,7 +100,7 @@ export function LoginPage() {
           <h2>Play more. Plan less.</h2>
           <ul>
             <li>Live slot availability from every turf&apos;s own schedule</li>
-            <li>10-minute holds while you pay securely in Razorpay test mode</li>
+            <li>10-minute holds while you pay in Razorpay test mode or simulated demo mode</li>
             <li>Clear cancellation cutoffs and refunds tracked on every booking</li>
           </ul>
         </div>

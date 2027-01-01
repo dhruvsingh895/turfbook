@@ -6,6 +6,7 @@ import request from 'supertest';
 import { createApp } from '../src/app';
 import { createPool } from '../src/db/pool';
 import { createRedis } from '../src/redis';
+import { DemoPaymentGateway } from '../src/services/demo-gateway';
 import { FakePaymentGateway } from '../src/services/fake-gateway';
 import { hashPassword } from '../src/services/password';
 import { hmacSha256Hex } from '../src/services/payment-signatures';
@@ -17,12 +18,28 @@ export const TEST_RAZORPAY_KEY_ID = 'rzp_test_fake_key';
 export const TEST_RAZORPAY_KEY_SECRET = 'test_key_secret';
 export const TEST_RAZORPAY_WEBHOOK_SECRET = 'test_webhook_secret';
 
-export interface TestContext {
+export interface BaseTestContext {
   app: Express;
   pool: Pool;
   redis: Redis;
-  gateway: FakePaymentGateway;
   close: () => Promise<void>;
+}
+
+export interface TestContext extends BaseTestContext {
+  gateway: FakePaymentGateway;
+}
+
+export interface DemoTestContext extends BaseTestContext {
+  gateway: DemoPaymentGateway;
+}
+
+async function closeContext(pool: Pool, redis: Redis): Promise<void> {
+  await pool.end();
+  try {
+    await redis.quit();
+  } catch {
+    redis.disconnect();
+  }
 }
 
 export function createTestContext(): TestContext {
@@ -35,26 +52,43 @@ export function createTestContext(): TestContext {
     pool,
     redis,
     gateway,
-    async close() {
-      await pool.end();
-      try {
-        await redis.quit();
-      } catch {
-        redis.disconnect();
-      }
-    },
+    close: () => closeContext(pool, redis),
   };
 }
 
-/** Clears all transactional data and Redis keys between tests. */
-export async function resetState(ctx: TestContext): Promise<void> {
+/** Creates an app wired to the DB-backed simulated demo gateway. */
+export function createDemoTestContext(): DemoTestContext {
+  const pool = createPool();
+  const redis = createRedis();
+  const gateway = new DemoPaymentGateway(pool);
+  const app = createApp({ pool, redis, gateway });
+  return {
+    app,
+    pool,
+    redis,
+    gateway,
+    close: () => closeContext(pool, redis),
+  };
+}
+
+async function truncateState(ctx: BaseTestContext): Promise<void> {
   await ctx.pool.query(
     `TRUNCATE TABLE audit_logs, outbox_messages, webhook_events, reconciliation_issues, reconciliation_runs,
        idempotency_keys, refunds, payments, waitlist_entries, reservations,
        turf_peak_prices, turf_opening_hours, turfs, owner_applications, sessions, users RESTART IDENTITY CASCADE`,
   );
   await ctx.redis.flushdb();
+}
+
+/** Clears all transactional data and Redis keys between tests. */
+export async function resetState(ctx: TestContext): Promise<void> {
+  await truncateState(ctx);
   ctx.gateway.reset();
+}
+
+/** Clears all transactional data and Redis keys for a demo-gateway test context. */
+export async function resetDemoState(ctx: DemoTestContext): Promise<void> {
+  await truncateState(ctx);
 }
 
 export interface RegisteredPlayer {
@@ -67,7 +101,7 @@ export interface RegisteredPlayer {
 }
 
 export async function registerPlayer(
-  ctx: TestContext,
+  ctx: BaseTestContext,
   overrides: { email?: string; password?: string; fullName?: string } = {},
 ): Promise<RegisteredPlayer> {
   const email = overrides.email ?? `player-${randomUUID()}@example.com`;
@@ -82,7 +116,7 @@ export async function registerPlayer(
 }
 
 export async function loginAgent(
-  ctx: TestContext,
+  ctx: BaseTestContext,
   email: string,
   password: string = DEFAULT_PASSWORD,
 ): Promise<{ agent: ReturnType<typeof request.agent>; res: request.Response }> {
@@ -95,7 +129,7 @@ export async function loginAgent(
 }
 
 export async function insertUser(
-  ctx: TestContext,
+  ctx: BaseTestContext,
   options: {
     email?: string;
     password?: string;
@@ -119,7 +153,7 @@ export async function insertUser(
 }
 
 export async function createAdminAgent(
-  ctx: TestContext,
+  ctx: BaseTestContext,
 ): Promise<{ agent: ReturnType<typeof request.agent>; user: { id: string; email: string; password: string } }> {
   const user = await insertUser(ctx, { role: 'ADMIN', fullName: 'Admin User' });
   const { agent } = await loginAgent(ctx, user.email, user.password);
@@ -151,7 +185,7 @@ export const VALID_APPLICATION = {
 export const IST = 'Asia/Kolkata';
 
 export async function createOwnerAgent(
-  ctx: TestContext,
+  ctx: BaseTestContext,
   fullName = 'Turf Owner',
 ): Promise<{ agent: ReturnType<typeof request.agent>; user: { id: string; email: string; password: string } }> {
   const user = await insertUser(ctx, { role: 'OWNER', fullName });
@@ -199,7 +233,7 @@ export function slotStartAt(localDate: string, time: string, zone = IST): string
 
 /** Creates a turf as an owner and publishes it. Returns the published turf DTO. */
 export async function createPublishedTurf(
-  ctx: TestContext,
+  ctx: BaseTestContext,
   ownerAgent: ReturnType<typeof request.agent>,
   overrides: Record<string, unknown> = {},
 ): Promise<Record<string, any>> {
@@ -252,7 +286,7 @@ export interface HoldFixture {
 
 /** Creates a HELD booking for the player and returns ids/amounts. */
 export async function createHoldFixture(
-  ctx: TestContext,
+  ctx: BaseTestContext,
   playerAgent: Agent,
   turfId: string,
   startAt: string,
@@ -329,7 +363,7 @@ export async function createConfirmedBooking(
 }
 
 /** Moves a hold's deadline into the past using database time. */
-export async function expireHoldInDb(ctx: TestContext, bookingId: string): Promise<void> {
+export async function expireHoldInDb(ctx: BaseTestContext, bookingId: string): Promise<void> {
   await ctx.pool.query(
     `UPDATE reservations SET hold_expires_at = now() - interval '1 second' WHERE id = $1 AND status = 'HELD'`,
     [bookingId],
@@ -344,7 +378,7 @@ export interface WebhookSendOptions {
 
 /** POSTs a raw JSON body to the Razorpay webhook route with an HMAC signature. */
 export function sendWebhook(
-  ctx: TestContext,
+  ctx: BaseTestContext,
   payload: unknown,
   options: WebhookSendOptions = {},
 ): request.Test {

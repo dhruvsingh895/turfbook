@@ -140,6 +140,7 @@ Initial configurable defaults (also in [requirements.md](requirements.md#52-rate
 | Failed logins | normalized email | 5 failures / 15 min, then temporary block |
 | `POST /bookings` | user | 20/min |
 | `POST /bookings/:id/payment-order` | user | 20/min |
+| `POST /payments/demo/confirm` | user | 20/min |
 | Cancel endpoints | user | 10/min |
 | Waitlist writes | user | 20/min |
 | Admin routes | admin user | 120/min |
@@ -156,14 +157,15 @@ Redis is unavailable; read-only public routes may continue.
 
 Redis keys: `rl:global_ip:<ip>`, `rl:auth_ip:<ip>`, `rl:admin:<userId>`,
 `rl:bookings_create:<userId>`, `rl:bookings_payment_order:<userId>`,
+`rl:payments_demo_confirm:<userId>`,
 `rl:bookings_cancel:<userId>` (shared by player and owner cancel),
 `rl:waitlist_write:<userId>` (shared by join and delete),
 `rl:webhook_razorpay:<ip>`, and `rl:login_fail:<normalized email>`. Client IPs
 are taken from the socket unless `TRUST_PROXY=true` is set for one trusted
 reverse proxy in front of the API. Public `GET /turfs*` reads use only the
 global per-IP limiter, which fails open when Redis is unavailable; the webhook
-limiter also fails open. Auth, booking, payment-order, cancel, waitlist, and
-admin limiters fail closed.
+limiter also fails open. Auth, booking, payment-order, demo confirmation,
+cancel, waitlist, and admin limiters fail closed.
 
 ---
 
@@ -218,7 +220,7 @@ Validation errors use `code: "VALIDATION_ERROR"` and put field issues in
 | 422 | `REFUND_NOT_RETRYABLE` | Refund is not in a retryable failed state (`details: { refundId, status }`) |
 | 429 | `RATE_LIMITED` | Limit exceeded; see `Retry-After` |
 | 500 | `INTERNAL_ERROR` | Unexpected server error (no internals leaked) |
-| 502 | `PAYMENT_GATEWAY_ERROR` | Razorpay API unavailable or returned an error |
+| 502 | `PAYMENT_GATEWAY_ERROR` | Payment gateway (Razorpay) unavailable or returned an error |
 | 503 | `SERVICE_UNAVAILABLE` | Redis/DB dependency unavailable for a required operation |
 
 ---
@@ -420,8 +422,9 @@ entries and link to `/turfs/:id` without a per-entry turf fetch.
 | GET | `/bookings` | Auth | Own bookings |
 | GET | `/bookings/:id` | Auth | Booking detail (owner of booking, turf owner, or admin) |
 | POST | `/bookings/:id/cancel` | Auth | Cancel own booking (`Idempotency-Key` required) |
-| POST | `/bookings/:id/payment-order` | Auth | Ensure Razorpay order and return checkout data |
-| POST | `/payments/razorpay/verify` | Auth | Verify Checkout result, apply capture |
+| POST | `/bookings/:id/payment-order` | Auth | Create/reuse a gateway order (Razorpay or simulated demo) and return checkout data |
+| POST | `/payments/razorpay/verify` | Auth | Verify Checkout result, apply capture (Razorpay mode only) |
+| POST | `/payments/demo/confirm` | Auth | Complete a simulated demo payment (`demo` mode only) |
 | POST | `/waitlist` | Auth | Join waitlist (`Idempotency-Key` required) |
 | GET | `/waitlist/me` | Auth | Own waitlist entries |
 | DELETE | `/waitlist/:id` | Auth | Withdraw or decline an offer |
@@ -899,7 +902,14 @@ returns `409 HOLD_EXPIRED`. A booking that is already `CONFIRMED`, or a payment
 that is `PAID`/`UNALLOCATED`, returns `409 ALREADY_PROCESSED` with
 `details: { bookingId, bookingStatus, paymentStatus }`.
 
-- If the payment row is `CREATED`, the API calls the Razorpay Orders API
+- The active gateway is selected by server config (`PAYMENT_GATEWAY`):
+  `razorpay` calls the real Razorpay test-mode Orders API; `demo` uses a
+  database-backed simulated gateway that never contacts an external provider
+  and never moves money, returning the deterministic order id
+  `order_demo_<localPaymentId>`. Responses include `provider` (`"razorpay"` or
+  `"demo"`) and `simulated` (`true` only in demo mode) so the web app can show a
+  clearly labelled simulated payment panel instead of Razorpay Checkout.
+- If the payment row is `CREATED`, the API calls the configured gateway
   outside any database transaction:
   - `amount = payments.amount_minor`, `currency = "INR"`, `receipt = payments.id`
     (the local payment UUID). Razorpay's Orders API has no documented
@@ -926,6 +936,8 @@ that is `PAID`/`UNALLOCATED`, returns `409 ALREADY_PROCESSED` with
 {
   "data": {
     "bookingId": "b1c2…",
+    "provider": "razorpay",
+    "simulated": false,
     "razorpayOrderId": "order_TEST123",
     "razorpayKeyId": "rzp_test_xxxxxxxx",
     "amountMinor": 100000,
@@ -996,6 +1008,32 @@ Possible `200` outcomes after a verified capture:
 > we created; it does not replace fetching the payment from Razorpay or the signed
 > webhook. All three paths converge on `applyCapture`, which enforces the state
 > and amount checks under row locks.
+
+When the active gateway is not `razorpay` (for example `demo`), this endpoint
+returns `404 NOT_FOUND` and changes nothing.
+
+**`POST /payments/demo/confirm`** - Auth; available only when the active gateway
+is `demo` (otherwise `404 NOT_FOUND`). Rate limited to 20/min per user. Strict
+body:
+
+```json
+{ "orderId": "order_demo_..." }
+```
+
+Server steps:
+
+1. Find the local payment by `provider_order_id`; it must belong to the caller's
+   booking and have `payments.provider = 'demo'` (else `404 NOT_FOUND`).
+2. Synthesize a captured demo payment (`pay_demo_<localPaymentId>`) and call the
+   shared `applyCapture` transaction with `source: 'demo'`. No external gateway
+   is contacted and no real money moves; the UI labels this flow as simulated.
+3. Return `200` with the same shape as `/payments/razorpay/verify`: normally
+   `bookingStatus: "CONFIRMED"`, `paymentStatus: "PAID"`, `refund: null`.
+   Repeated calls are idempotent. If the hold already expired or the booking was
+   cancelled, the result is `paymentStatus: "UNALLOCATED"` with a full
+   `LATE_PAYMENT` refund (`status: "PENDING"`) handled by the refund worker;
+   in demo mode the demo gateway settles that refund immediately as `SUCCEEDED`
+   on the next worker tick.
 
 **`POST /bookings/:id/cancel`** — Auth; booking's player (others get `404`);
 `Idempotency-Key` required. Rate limited to 10/min per user (shared limiter with
@@ -1301,6 +1339,13 @@ and retry a failed refund). All require `ADMIN` and share the admin rate limit
   posts the three checkout fields to `/payments/razorpay/verify`; success is only
   shown after the API confirms (or shows "payment processing" for a 202). No card
   data is handled by our code.
+- **Simulated demo payments:** when `POST /bookings/:id/payment-order` returns
+  `provider: "demo"` and `simulated: true`, do not load Razorpay Checkout. Show a
+  clearly labelled "Demo mode - Simulated payment / No real money" panel and call
+  `POST /payments/demo/confirm` with `{ "orderId": razorpayOrderId }`; the
+  response uses the same shape as `/payments/razorpay/verify` (including late
+  captures turning into `UNALLOCATED` with a `LATE_PAYMENT` refund). No card,
+  UPI, or bank details are collected.
 - **Time display:** every booking/slot carries UTC instants; render in the turf's
   `timezone` (and optionally show the viewer's local time as a secondary hint).
   Never compute slot start times in the browser; use the availability endpoint.

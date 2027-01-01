@@ -1871,6 +1871,25 @@ input[type='checkbox'] {
   background: linear-gradient(135deg, #6f2116, #9c3323);
 }
 
+.demo-payment-box {
+  display: grid;
+  gap: 0.65rem;
+  padding: 1rem 1.05rem;
+  border: 1px dashed var(--warn-line);
+  border-radius: 13px;
+  background: var(--warn-bg);
+}
+
+.demo-payment-box > * {
+  margin-top: 0;
+  margin-bottom: 0;
+}
+
+.demo-payment-actions {
+  display: grid;
+  gap: 0.5rem;
+}
+
 .hold-label {
   font-size: 0.7rem;
   font-weight: 750;

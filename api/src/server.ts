@@ -9,7 +9,7 @@ import { startBackgroundWorkers } from './workers';
 
 const pool = createPool();
 const redis = createRedis();
-const gateway = createPaymentGateway();
+const gateway = createPaymentGateway(pool);
 const mailer = createSmtpMailer();
 const workers = startBackgroundWorkers({ pool, gateway, mailer });
 const app = createApp({ pool, redis, gateway });

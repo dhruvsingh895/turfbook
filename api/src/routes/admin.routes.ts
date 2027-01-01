@@ -20,6 +20,7 @@ import {
   type ListOwnerApplicationsQuery,
 } from '../http/schemas';
 import { validate } from '../http/validate';
+import type { PaymentGateway } from '../services/payment-gateway';
 import { listAuditLogs } from '../services/audit-log.service';
 import { decideApplication, listApplicationsForAdmin } from '../services/owner-applications.service';
 import {
@@ -30,7 +31,7 @@ import {
   retryFailedRefund,
 } from '../services/reconciliation.service';
 
-export function adminRouter(pool: Pool, redis: Redis): Router {
+export function adminRouter(pool: Pool, redis: Redis, gateway: PaymentGateway): Router {
   const router = Router();
   const auth = createAuthenticator(pool);
 
@@ -113,7 +114,7 @@ export function adminRouter(pool: Pool, redis: Redis): Router {
   );
 
   router.post('/reconciliation/runs', async (_req, res) => {
-    const run = await createReconciliationRun(pool, { provider: 'razorpay' });
+    const run = await createReconciliationRun(pool, { provider: gateway.provider });
     res.status(202).json({ data: { runId: run.id, status: run.status } });
   });
 

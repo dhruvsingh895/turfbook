@@ -187,6 +187,10 @@ export interface CreateBookingResponse {
 
 export interface PaymentOrderDto {
   bookingId: string;
+  /** `demo` uses the simulated local flow; `razorpay` opens Razorpay Checkout. */
+  provider: 'razorpay' | 'demo';
+  /** True when the order belongs to the simulated demo gateway (no real money). */
+  simulated: boolean;
   razorpayOrderId: string;
   razorpayKeyId: string;
   amountMinor: number;

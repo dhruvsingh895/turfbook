@@ -1,4 +1,6 @@
+import type { Pool } from 'pg';
 import { config } from '../config';
+import { DemoPaymentGateway } from './demo-gateway';
 import { FakePaymentGateway } from './fake-gateway';
 import {
   GatewayError,
@@ -66,7 +68,10 @@ class UnconfiguredPaymentGateway implements PaymentGateway {
   }
 }
 
-export function createPaymentGateway(): PaymentGateway {
+export function createPaymentGateway(pool: Pool): PaymentGateway {
+  if (config.paymentGateway === 'demo') {
+    return new DemoPaymentGateway(pool);
+  }
   if (config.paymentGateway === 'fake') {
     return new FakePaymentGateway(config.razorpayKeyId);
   }
@@ -81,4 +86,8 @@ export function createPaymentGateway(): PaymentGateway {
 
 export function isFakeGateway(gateway: PaymentGateway): gateway is FakePaymentGateway {
   return gateway instanceof FakePaymentGateway;
+}
+
+export function isDemoGateway(gateway: PaymentGateway): gateway is DemoPaymentGateway {
+  return gateway instanceof DemoPaymentGateway;
 }

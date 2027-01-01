@@ -1197,7 +1197,8 @@ verified locally and the workflows could not be executed on GitHub.
   9090). `migrate` and `backup` disable the inherited API healthcheck because
   they do not run the HTTP server. `.env.production.example` documents the
   required env; production config validation still rejects `PAYMENT_GATEWAY=fake`
-  and requires `APP_ORIGIN`, Razorpay test keys/webhook secret, and SMTP config.
+  and requires `APP_ORIGIN`, Razorpay test keys/webhook secret (when
+  `PAYMENT_GATEWAY=razorpay`; amended by ADR-021), and SMTP config.
   Session cookies remain `HttpOnly; Secure; SameSite=Lax`, so a non-local
   deployment needs HTTPS termination in front of `web:8080` and
   `APP_ORIGIN` set to that origin. Off-host backup copy is documented as manual.
@@ -1351,4 +1352,55 @@ tier has 0.1 CPU / 512 MB RAM and no backups/SSH/one-off jobs; `/metrics` is
 not public; no custom domain; the API-created service did not auto-deploy one
 follow-up push (`bde4e65`), so deploys may need a dashboard/API trigger or
 reconnecting the GitHub integration; deployed-host load measurements and a
-fresh-host restore drill remain unexecuted.
+fresh-host restore drill remain unexecuted. Amended by ADR-021: the public demo
+now runs `PAYMENT_GATEWAY=demo` (clearly labelled simulated payments/refunds),
+so checkout/webhooks no longer fail with placeholder Razorpay keys, while real
+Razorpay test-mode checkout/webhooks remain unverified.
+
+## ADR-021: Database-backed simulated demo gateway for keyless payment demos
+
+**Context.** The Render public demo booted with placeholder Razorpay env values
+to satisfy production validation, but `POST /bookings/:id/payment-order` called
+Razorpay with those placeholders and failed with `401 BAD_REQUEST_ERROR`,
+surfacing as `502 PAYMENT_GATEWAY_ERROR` ("Could not create a payment order.
+Please try again."). No real Razorpay test keys were available, and the `fake`
+gateway is intentionally rejected in production and is in-memory only.
+
+**Decision.** Add `PAYMENT_GATEWAY=demo`, a third mode alongside `razorpay` and
+`fake`. `DemoPaymentGateway(pool)` is database-backed, reports
+`provider = 'demo'`, derives deterministic ids (`order_demo_<localPaymentId>`,
+`pay_demo_<localPaymentId>`, `rfnd_demo_<localRefundId>`), and never contacts an
+external provider. `PaymentOrderDto` adds `provider` and `simulated`; the
+booking page uses them to render a clearly labelled demo panel ("Demo mode -
+Simulated payment / No real money") that calls a new authenticated player-only
+`POST /payments/demo/confirm` (strict `{ orderId }`, rate limited 20/min per
+user, enabled only when the active gateway is demo, ownership-checked).
+Confirmation synthesizes a captured payment and reuses `applyCapture`, so
+idempotency, late-capture `UNALLOCATED` + `LATE_PAYMENT` refund, outbox/audit,
+and admin reconciliation behavior stay shared with the Razorpay/webhook paths.
+The demo gateway serves its read/refund contract from the local ledger and
+reports refunds as processed immediately when the refund worker runs. Admin and
+scheduled reconciliation runs use the configured gateway's provider (`demo`).
+Production validation allows `demo` without Razorpay keys, still rejects
+`fake`, and still requires Razorpay keys/webhook secret when
+`PAYMENT_GATEWAY=razorpay`.
+
+**Alternatives rejected.** Running `fake` in production (explicitly forbidden
+and in-memory, so state would vanish across restarts/worker boundaries),
+leaving placeholder Razorpay keys (payments remain broken), bypassing payments
+only in the UI (inconsistent server state and untestable refunds), or requiring
+real Razorpay keys for the public portfolio demo (unavailable).
+
+**Consequences.** The hosted demo can exercise booking -> simulated payment ->
+confirmation -> cancellation -> refund -> reconciliation with no external
+credentials, and no real money can move because `demo` never calls Razorpay. It
+is explicitly not a payment integration: Razorpay test-mode order creation,
+Checkout, and signed webhooks remain unverified live until
+`PAYMENT_GATEWAY=razorpay` with real test keys/webhook secret is configured and
+tested. Payments/refunds labelled `demo` are simulated ledger entries; switching
+providers does not convert old rows, so pending demo orders stop being
+confirmable after switching away from `demo` (and pending Razorpay refunds
+would fail under the demo gateway). Tests cover production config validation,
+demo order creation/idempotency, confirm ownership/validation/disablement, late
+capture + refund settlement, cancellation refund settlement, and reconciliation
+provider/zero issues without needing external keys.

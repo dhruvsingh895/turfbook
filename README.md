@@ -10,7 +10,7 @@ turfs: players find and book slots, pay in test mode, cancel, and join waitlists
 owners manage turfs, schedules, peak pricing, and blocked dates and see earnings
 and occupancy; admins approve owners and review an audit log.
 
-> **Status: Stage 8 implemented and a public demo is live on Render's free tier at [turfbook-ycdr.onrender.com](https://turfbook-ycdr.onrender.com); GitHub CI is green and API/web images are published to GHCR.** The API (`api/`) handles player signup/login with server-side sessions, owner applications and admin approval, owner turf management (schedules, peak pricing, blocked dates), public search and availability, booking holds protected by a PostgreSQL exclusion constraint and idempotency keys, Razorpay test-mode payment orders and checkout verification, signature-verified webhooks, player/owner cancellations with full refunds, FIFO waitlist offers, background refund/expiry/reconciliation workers, transactional email delivery through the outbox + BullMQ + SMTP worker, and owner earnings/occupancy stats. The React app (`web/`) adds signup/login, owner application and approval screens, turf search, availability, hold creation and waitlist joining, the player waitlist page with server-clock offer countdowns, bookings with a server-clock hold countdown and Razorpay Checkout wiring, cancellations, an owner studio (details, hours, peak prices, blocked dates, bookings, earnings & occupancy), and an admin console (approvals, reconciliation issues/runs/retry, audit log). Local email is captured by Mailpit. Stage 7 adds a committed mobile-viewport Playwright E2E suite (`e2e/`) for player, owner, and admin journeys against an isolated `_e2e` database and Redis DB 2, a 100-player same-slot booking race and waitlist concurrency tests, and a reproducible load harness (`npm run load:test`) with before/after measurements (availability p95 1122.9 ms -> 118.8 ms, booking hold p95 310.2 ms -> 148.1 ms, list/detail p95 100.2/104.8 ms -> 67.7/61.1 ms). Stage 8 adds JSON request logs with route templates and user ids, `/metrics` plus `npm run ops:check` operational signals, Prometheus alert rules, AES-256-GCM encrypted Postgres backups with a documented restore drill, a production Compose stack (`docker-compose.prod.yml`) with API/web images, and GitHub Actions CI/publish workflows. The repository is published at [github.com/dhruvsingh895/turfbook](https://github.com/dhruvsingh895/turfbook): CI is green on GitHub (API tests, web build, Linux Chromium E2E, Docker Compose builds) and the publish workflow has pushed the API and web images to GHCR (`ghcr.io/dhruvsingh895/turfbook-api`, `ghcr.io/dhruvsingh895/turfbook-web`). The Render demo is a temporary free-tier showcase (it sleeps after ~15 min idle and its free Postgres expires 2027-01-31), not permanent production hosting; the local production stack has also been verified from the published GHCR images. All payments are Razorpay **test mode** only; no real money moves. API, concurrency, load, and E2E checks use the fake gateway with signed simulated captures/webhooks and a mocked Razorpay Checkout script (the real `/payments/razorpay/verify` path still runs); real test-mode checkout and live webhook delivery still need real Razorpay test keys and a public HTTPS webhook URL (the Render demo currently uses placeholder keys).
+> **Status: Stage 8 implemented and a public demo is live on Render's free tier at [turfbook-ycdr.onrender.com](https://turfbook-ycdr.onrender.com); GitHub CI is green and API/web images are published to GHCR.** The API (`api/`) handles player signup/login with server-side sessions, owner applications and admin approval, owner turf management (schedules, peak pricing, blocked dates), public search and availability, booking holds protected by a PostgreSQL exclusion constraint and idempotency keys, Razorpay test-mode payment orders and checkout verification (or the clearly labelled simulated demo payment flow), signature-verified webhooks, player/owner cancellations with full refunds, FIFO waitlist offers, background refund/expiry/reconciliation workers, transactional email delivery through the outbox + BullMQ + SMTP worker, and owner earnings/occupancy stats. The React app (`web/`) adds signup/login, owner application and approval screens, turf search, availability, hold creation and waitlist joining, the player waitlist page with server-clock offer countdowns, bookings with a server-clock hold countdown and Razorpay Checkout or clearly labelled simulated demo payment wiring, cancellations, an owner studio (details, hours, peak prices, blocked dates, bookings, earnings & occupancy), and an admin console (approvals, reconciliation issues/runs/retry, audit log). Local email is captured by Mailpit. Stage 7 adds a committed mobile-viewport Playwright E2E suite (`e2e/`) for player, owner, and admin journeys against an isolated `_e2e` database and Redis DB 2, a 100-player same-slot booking race and waitlist concurrency tests, and a reproducible load harness (`npm run load:test`) with before/after measurements (availability p95 1122.9 ms -> 118.8 ms, booking hold p95 310.2 ms -> 148.1 ms, list/detail p95 100.2/104.8 ms -> 67.7/61.1 ms). Stage 8 adds JSON request logs with route templates and user ids, `/metrics` plus `npm run ops:check` operational signals, Prometheus alert rules, AES-256-GCM encrypted Postgres backups with a documented restore drill, a production Compose stack (`docker-compose.prod.yml`) with API/web images, and GitHub Actions CI/publish workflows. The repository is published at [github.com/dhruvsingh895/turfbook](https://github.com/dhruvsingh895/turfbook): CI is green on GitHub (API tests, web build, Linux Chromium E2E, Docker Compose builds) and the publish workflow has pushed the API and web images to GHCR (`ghcr.io/dhruvsingh895/turfbook-api`, `ghcr.io/dhruvsingh895/turfbook-web`). The Render demo is a temporary free-tier showcase (it sleeps after ~15 min idle and its free Postgres expires 2027-01-31), not permanent production hosting; the local production stack has also been verified from the published GHCR images. The public Render demo runs a clearly labelled **simulated demo gateway** (`PAYMENT_GATEWAY=demo`), so the full booking, payment, cancellation, and refund flow works without Razorpay keys and no real money moves; the Razorpay path remains **test mode** only. API, concurrency, load, and E2E checks use the fake gateway with signed simulated captures/webhooks and a mocked Razorpay Checkout script (the real `/payments/razorpay/verify` path still runs); real Razorpay test-mode checkout and live webhook delivery still need real Razorpay test keys and a public HTTPS webhook URL.
 
 ## Live demo (Render free tier)
 
@@ -28,8 +28,10 @@ Seeded demo turfs: **PlayZone Arena** (Kothrud, Pune; football + cricket),
 
 **What works publicly:** browsing/search, signup/login for all roles, owner
 application + admin approval, owner turf/hours/pricing/blocked-date management,
-player booking holds and waitlist (email links are captured by the in-container
-Mailpit, not delivered), and admin console screens. The three demo accounts above
+player booking holds, the clearly labelled simulated demo payment flow (no card
+or UPI details, no real money), cancellations with simulated refunds, waitlist
+(email links are captured by the in-container Mailpit, not delivered), and
+admin console screens including reconciliation. The three demo accounts above
 are seeded through the real API.
 
 **Honest free-tier limits (read before sharing widely):**
@@ -41,11 +43,12 @@ are seeded through the real API.
   upgrade grace window before deletion. Treat it as disposable demo data, not
   durable storage; upgrade the Postgres plan or migrate to a persistent database
   before then.
-- **Payments are placeholders:** production config requires Razorpay env values,
-  so the demo has placeholder test values. Browsing and management work, but
-  real Checkout order creation and Razorpay webhooks will not work until real
-  Razorpay test-mode keys + webhook secret and URL are set in Render and the
-  service is redeployed.
+- **Payments are simulated in the public demo:** the Render service runs
+  `PAYMENT_GATEWAY=demo`, a clearly labelled database-backed simulated gateway
+  (no card/UPI details, no external provider call, no real money, no Razorpay
+  webhooks). Real Razorpay test-mode Checkout order creation and webhooks need
+  `PAYMENT_GATEWAY=razorpay` plus real test keys, a webhook secret/URL, and a
+  redeploy.
 - **Email is not delivered:** Render free services block outbound SMTP, so the
   container runs Mailpit on loopback and captures mail in memory/ephemeral disk.
   Verification/reset/booking emails are not sent to real inboxes and captured
@@ -68,14 +71,14 @@ are seeded through the real API.
 | API | Node.js 24 + Express 5 + TypeScript (strict) |
 | Database | PostgreSQL 17 |
 | Queue / rate limits | Redis 7 for rate limits/lockouts and the BullMQ `outbox-emails` queue; refund/expiry/reconciliation workers poll PostgreSQL |
-| Payments | Razorpay test mode (India, INR) behind a `PaymentGateway` adapter; fake gateway for tests/local smoke |
+| Payments | Razorpay test mode (India, INR) behind a `PaymentGateway` adapter; database-backed simulated `demo` gateway for keyless public demos; in-memory `fake` gateway for tests/local smoke |
 | Email | Transactional outbox written in domain transactions → BullMQ dispatcher/worker → SMTP (nodemailer); Mailpit locally |
 | Observability | JSON request logs (request id, user id when authenticated, route template, status, duration); `/health/live`, `/health/ready`; Prometheus `/metrics` + DB-backed operational signals; `npm run ops:check`; optional Prometheus profile with 10 alert rules |
 | Backups | Daily streaming `pg_dump` encrypted with AES-256-GCM + SHA-256 manifest, retention, and a scratch-database restore drill (`npm run backup:db`, `npm run restore:drill`) |
 | Hosted demo | Render free Web Service (Docker, Oregon) running `deploy/render/Dockerfile` (API + nginx web + loopback Redis + loopback Mailpit) plus a Render free Postgres 17; live at <https://turfbook-ycdr.onrender.com> (free-tier sleep + 30-day database expiry caveats above) |
 | Production / CI | `docker-compose.prod.yml` (API image, nginx web gateway, Postgres, Redis, backup loop, Mailpit, optional Prometheus); GitHub Actions `ci.yml` (green on GitHub; also builds the Render image) and GHCR `publish.yml` (API/web images published) |
 | Local infrastructure | Dev Compose stack (`docker-compose.yml`: Postgres 17 on 5434, Redis 7 on 6379, Mailpit on 1025/8025) |
-| Tests | Vitest unit + integration against real Postgres/Redis (19 files, 152 tests, including the 100-request same-slot race, waitlist concurrency, observability, and backup crypto); committed Playwright mobile E2E (`e2e/`, 6 tests; Edge on Windows, bundled Chromium on Linux/CI); reproducible load harness (`npm run load:test`) |
+| Tests | Vitest unit + integration against real Postgres/Redis (21 files, 162 tests, including the 100-request same-slot race, waitlist concurrency, simulated demo payments, observability, and backup crypto); committed Playwright mobile E2E (`e2e/`, 6 tests; Edge on Windows, bundled Chromium on Linux/CI); reproducible load harness (`npm run load:test`) |
 
 ## Repository layout
 
@@ -126,7 +129,7 @@ are seeded through the real API.
 │   │   │                       # email outbox/queue (BullMQ), owner stats
 │   │   └── scripts/            # migrate-cli, seed-admin, e2e-server (test-only control routes), load-test,
 │   │                           # ops-check, backup-postgres, restore-drill
-│   └── tests/                  # unit + integration tests against real Postgres + Redis (19 files, 152 tests)
+│   └── tests/                  # unit + integration tests against real Postgres + Redis (21 files, 162 tests)
 ├── e2e/
 │   ├── package.json / playwright.config.ts / global-setup.ts   # mobile 390x844 Playwright suite, isolated _e2e DB + Redis DB 2
 │   ├── support/                # env, API fixtures/seeding, mobile layout checks, mocked Razorpay Checkout, UI helpers
@@ -188,9 +191,11 @@ What to set in `.env` (see `.env.example` for the full annotated list):
   to call mutating endpoints. Keep `TRUST_PROXY=false` locally.
 - Payments: `PAYMENT_GATEWAY=razorpay` (the `.env.example` default) with
   `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, and `RAZORPAY_WEBHOOK_SECRET` for
-  real test-mode checkout. For local smoke or tests without keys set
-  `PAYMENT_GATEWAY=fake` (rejected when `NODE_ENV=production`); no Razorpay keys
-  are needed then.
+  real test-mode checkout. For a clickable local or production demo without
+  keys set `PAYMENT_GATEWAY=demo`: it is a clearly labelled, database-backed
+  simulated gateway with no external calls and no real money (used by the
+  Render demo). `PAYMENT_GATEWAY=fake` is an in-memory gateway for local
+  smoke/tests and is rejected when `NODE_ENV=production`.
 - Optional background worker intervals: `REFUND_WORKER_INTERVAL_MS` (default
   `5000`), `EXPIRY_SWEEPER_INTERVAL_SECONDS` (`30`),
   `RECONCILIATION_INTERVAL_MINUTES` (`15`), `RECONCILIATION_WINDOW_HOURS` (`24`),
@@ -229,10 +234,13 @@ Notes:
   including the background refund executor, expiry sweeper, reconciliation
   workers, outbox dispatcher, and BullMQ email worker. `createApp` in tests does
   not start timers or queue workers.
-- To click through the UI without Razorpay keys, start the API with
-  `PAYMENT_GATEWAY=fake` (for example `$env:PAYMENT_GATEWAY = 'fake'; npm run dev`).
-  Everything except real checkout works end to end, and clicking **Pay** shows a
-  clear warning that the fake gateway cannot open Razorpay Checkout. Emails
+- To click through the full payment and refund UI without Razorpay keys, start
+  the API with `PAYMENT_GATEWAY=demo` (for example
+  `$env:PAYMENT_GATEWAY = 'demo'; npm run dev`). The booking page shows a clearly
+  labelled simulated payment panel (no card/UPI details, no real money), confirms
+  the booking through the same capture transaction, and simulated refunds settle
+  on the next refund-worker tick. `PAYMENT_GATEWAY=fake` remains for tests/local
+  smoke and shows a warning that it cannot open Razorpay Checkout. Emails
   written to the outbox are delivered to Mailpit (open `http://localhost:8025`
   to read them) provided the API is running with `SMTP_HOST=localhost` and
   `SMTP_PORT=1025` (the defaults). With `PAYMENT_GATEWAY=razorpay` and empty
@@ -240,8 +248,8 @@ Notes:
   booking page displays. Real Checkout needs test keys in `.env` and an API
   restart.
 - Frontend checks from `web/`: `npm run typecheck` and `npm run build`. The build
-  outputs `web/dist` (47 modules; CSS 38.44 kB / 8.84 kB gzipped, JS 391.82 kB /
-  115.10 kB gzipped); the Stage 8 production image (`web/Dockerfile` +
+  outputs `web/dist` (47 modules; CSS 38.84 kB / 8.92 kB gzipped, JS 394.28 kB /
+  115.70 kB gzipped); the Stage 8 production image (`web/Dockerfile` +
   `web/nginx.conf`) serves it through nginx with SPA fallback and `/api/` proxy.
   `npm run preview` serves it on port 4173 without the `/api` proxy, so use
   `npm run dev` for local full-stack work or the production stack below.
@@ -340,8 +348,9 @@ Base path `/api/v1`. JSON in and out; full contract in [docs/api.md](docs/api.md
 
 | Method | Path | Auth | Purpose |
 |---|---|---|---|
-| POST | `/bookings/:id/payment-order` | Booking's player | Create/reuse a Razorpay order for a held booking |
-| POST | `/payments/razorpay/verify` | Signed-in player | Verify Razorpay Checkout signature and apply the capture (`200`/`202`) |
+| POST | `/bookings/:id/payment-order` | Booking's player | Create/reuse a gateway order (Razorpay or simulated demo) for a held booking |
+| POST | `/payments/razorpay/verify` | Signed-in player | Verify Razorpay Checkout signature and apply the capture (`200`/`202`; Razorpay mode only) |
+| POST | `/payments/demo/confirm` | Signed-in player | Complete a simulated demo payment (`200`; demo mode only) |
 | POST | `/webhooks/razorpay` | Razorpay HMAC signature | Raw-body webhook inbox + processing (`payment.captured`, `order.paid`, `payment.failed`, `refund.*`) |
 | POST | `/bookings/:id/cancel` | Booking's player + `Idempotency-Key` | Cancel, refund per cutoff, release slot and offer next waiter |
 | GET | `/waitlist/me` | Signed-in | Own waitlist entries with FIFO position and any active offer |
@@ -394,7 +403,7 @@ fetching library.
 | `/turfs/:id` | Public | Turf details, opening hours, and day-by-day availability; signed-out players are sent to login before holding a slot or joining a waitlist |
 | `/login`, `/register` | Public | Session login/registration; `next` returns the player to the page they came from |
 | `/bookings` | Signed-in | "Upcoming" and "Past & cancelled" tabs with a status filter |
-| `/bookings/:id` | Signed-in (player/owner/admin access enforced by the API) | Reservation summary, server-clock hold countdown, Pay with Razorpay Checkout, cancellation and refund status |
+| `/bookings/:id` | Signed-in (player/owner/admin access enforced by the API) | Reservation summary, server-clock hold countdown, Pay with Razorpay Checkout or the clearly labelled simulated demo panel, cancellation and refund status |
 | `/waitlist` | Signed-in | Own waitlist entries with status, FIFO position, server-clock offer countdown, Pay & confirm link, decline and withdraw actions |
 | `/owner` | Signed-in | Owner application form/status for players; turf list and "Create turf" for owners |
 | `/owner/turfs/new` | OWNER | Create a `DRAFT` turf with weekly opening hours and peak prices (defaults filled in) |
@@ -422,9 +431,13 @@ How it behaves:
 - **Idempotent mutations:** hold creation reuses the same `Idempotency-Key` if
   the user retries the same slot after a network error; cancellations send a
   fresh key with each request.
-- **Payment flow:** **Pay** calls `POST /bookings/:id/payment-order`, loads the
-  Razorpay Checkout script on demand, opens Checkout with the server order, and
-  sends the signed result to `POST /payments/razorpay/verify`. It handles
+- **Payment flow:** **Pay** calls `POST /bookings/:id/payment-order`. When the
+  response has `provider: "demo"` / `simulated: true`, the page shows a clearly
+  labelled "Demo mode - Simulated payment / No real money" panel, explains that
+  no card/UPI details are needed, and confirms via `POST /payments/demo/confirm`
+  with the same success/late-refund/error handling. In Razorpay mode it loads
+  the Razorpay Checkout script on demand, opens Checkout with the server order,
+  and sends the signed result to `POST /payments/razorpay/verify`. It handles
   confirmed, late/unallocated-with-refund, uncaptured (`202`), invalid
   verification, gateway error, `payment.failed`, and dismissed Checkout states.
   When the API uses the fake gateway (`order_fake_...`), the page shows a clear
@@ -479,7 +492,8 @@ How it behaves:
   published. A public Stage 9 demo is live on Render's free tier at
   <https://turfbook-ycdr.onrender.com> (see [Live demo](#live-demo-render-free-tier));
   the local Compose stack was also verified from the published GHCR images.
-  Free-tier sleep/database expiry, real Razorpay test-mode keys/webhooks, and
+  Free-tier sleep/database expiry, real Razorpay test-mode keys/webhooks (the
+  public demo instead uses the clearly labelled simulated demo gateway), and
   custom-domain permanent hosting remain limitations; manual screen-reader,
   real-device, and real Razorpay test-mode checkout testing have also not been
   done yet (see Stage 6/7 limitations).
@@ -487,7 +501,10 @@ How it behaves:
 ## How Stage 4 behaves
 
 - **Payment order (`POST /bookings/:id/payment-order`):** only the booking's
-  player may call it (others get `404`); limited to 20/min per user. A `PENDING`
+  player may call it (others get `404`); limited to 20/min per user. The
+  response includes `provider` (`razorpay` or `demo`) and `simulated`; in demo
+  mode the deterministic order id is `order_demo_<paymentId>` and no external
+  gateway is called. A `PENDING`
   payment returns its existing order; a `CREATED` payment calls the gateway
   outside any DB transaction, then persists the order under turf → reservation →
   payment locks only if the hold is still valid. Gateway failure returns
@@ -508,6 +525,18 @@ How it behaves:
   and `refund: null`. Gateway lookup failures return `502 PAYMENT_GATEWAY_ERROR`.
   Verification, webhooks, and reconciliation all converge on the same
   `applyCapture` routine.
+- **Simulated demo confirmation (`POST /payments/demo/confirm`):** available
+  only when the active gateway is `demo` (otherwise `404 NOT_FOUND`) and limited
+  to 20/min per user. The strict body is `{ "orderId": "order_demo_..." }`; the
+  order must belong to the caller and have `provider = 'demo'`. It feeds a
+  synthetic captured payment (`pay_demo_<paymentId>`) into the same
+  `applyCapture` transaction with source `demo`, returns the same shape as
+  Razorpay verification (and `404` for foreign/unknown/non-demo orders), and is
+  idempotent. Expired/cancelled holds become `UNALLOCATED` with a full
+  `LATE_PAYMENT` refund. The DB-backed demo gateway's deterministic refund ids
+  are `rfnd_demo_<refundId>` and refunds settle as `SUCCEEDED` on the next
+  refund-worker tick; admin/scheduled reconciliation runs record provider
+  `demo`.
 - **Capture (`applyCapture`):** locks turf → reservation → payment. A duplicate
   provider payment id on a `PAID`/`UNALLOCATED` payment is a no-op returning
   existing state. A payment confirms the booking only when it is a `BOOKING`
@@ -1052,9 +1081,11 @@ because the API port is not published.
   `X-Forwarded-Proto`, nginx `X-Request-Id`, and the browser's `Origin` (so the
   API Origin check still applies). `/metrics` and port 3000 are not exposed
   through nginx.
-- **Production config:** `NODE_ENV=production` requires `APP_ORIGIN`, Razorpay
-  test keys + webhook secret, and `SMTP_HOST`/`EMAIL_FROM`; it rejects
-  `PAYMENT_GATEWAY=fake`. Session cookies are `HttpOnly; Secure; SameSite=Lax`,
+- **Production config:** `NODE_ENV=production` requires `APP_ORIGIN`,
+  `SMTP_HOST`/`EMAIL_FROM`, and Razorpay test keys + webhook secret when
+  `PAYMENT_GATEWAY=razorpay`; `PAYMENT_GATEWAY=demo` is accepted without
+  Razorpay keys (simulated payments) and `PAYMENT_GATEWAY=fake` is rejected.
+  Session cookies are `HttpOnly; Secure; SameSite=Lax`,
   so a non-local deployment must terminate HTTPS in front of `web:8080` and set
   `APP_ORIGIN` to that public HTTPS origin. Only expose 80/443 publicly; do not
   publish 5432, 6379, or 3000.
@@ -1120,8 +1151,9 @@ because the API port is not published.
 - **Render env vars:** `NODE_ENV=production`,
   `APP_ORIGIN=https://turfbook-ycdr.onrender.com`, internal `DATABASE_URL`
   (Render Postgres), `REDIS_URL=redis://127.0.0.1:6379/0`,
-  `TRUST_PROXY=true`, `LOG_LEVEL=info`, `PAYMENT_GATEWAY=razorpay` plus
-  placeholder `RAZORPAY_KEY_ID`/`RAZORPAY_KEY_SECRET`/`RAZORPAY_WEBHOOK_SECRET`,
+  `TRUST_PROXY=true`, `LOG_LEVEL=info`, `PAYMENT_GATEWAY=demo` (clearly
+  labelled simulated payments; no Razorpay keys required; switch to
+  `razorpay` with real test keys/webhook secret when available),
   `SMTP_HOST=127.0.0.1`, `SMTP_PORT=1025`, `SMTP_SECURE=false`,
   `EMAIL_FROM=bookings@turf.local`, `ADMIN_EMAIL=admin@turf.local`, a random
   28-character `ADMIN_PASSWORD`, and `ADMIN_FULL_NAME=TurfBook Admin`. Secrets
@@ -1159,8 +1191,10 @@ because the API port is not published.
 - **Free-tier limitations:** the web service sleeps after about 15 minutes
   idle (next request can take about a minute); free Postgres expires
   `2027-01-31 08:27 UTC` with a 14-day upgrade grace before deletion;
-  placeholder Razorpay keys mean real Checkout/webhooks fail; email stays in
-  in-container Mailpit; container disk/Redis are ephemeral; no Render
+  the public demo runs the clearly labelled simulated demo gateway
+  (`PAYMENT_GATEWAY=demo`) so real Razorpay Checkout/webhooks are not exercised
+  there; email stays in in-container Mailpit; container disk/Redis are
+  ephemeral; no Render
   backups/SSH/one-off jobs; no custom domain; no off-host backup schedule or
   production-volume restore drill.
 
@@ -1220,11 +1254,13 @@ because the API port is not published.
 - RPO ≤ 24 h is a schedule target, not a guarantee; the local restore drill is
   ~1 s on a tiny DB and does not demonstrate a fresh-host RTO ≤ 1 h at
   production scale; the manual live-DB restore/cutover procedure was not run.
-- The local production stack and the Render free-tier demo used placeholder
-  Razorpay test values and made no successful gateway calls; real test-mode
-  Checkout/webhooks still need real Razorpay test keys + webhook secret and a
-  public HTTPS webhook URL. Mailpit is the bundled demo SMTP sink (in-container
-  on Render), not real email delivery (set real SMTP vars to switch).
+- The local production stack used placeholder Razorpay test values and made no
+  external gateway calls; the public Render demo now runs the clearly labelled
+  simulated demo gateway (`PAYMENT_GATEWAY=demo`) for booking/payment/refund
+  flows. Real Razorpay test-mode Checkout/webhooks remain unverified and still
+  need real test keys + webhook secret and a public HTTPS webhook URL. Mailpit
+  is the bundled demo SMTP sink (in-container on Render), not real email
+  delivery (set real SMTP vars to switch).
 - GitHub Actions CI, Linux Playwright/Chromium, GHCR image publishing, and the
   Render public HTTPS demo are verified. A permanent paid host with a custom
   domain/TLS, durable database beyond the free 30-day Postgres expiry, and
@@ -1315,7 +1351,8 @@ because the API port is not published.
   accounts/turfs described under [Live demo](#live-demo-render-free-tier).
   Still open for permanent hosting: a custom domain/paid durable host, durable
   Postgres beyond the free 30-day expiry, real Razorpay test keys + public
-  webhook, off-host backups, and production-volume restore/load measurements.
+  webhook (the public demo uses the simulated demo gateway), off-host backups,
+  and production-volume restore/load measurements.
   Stages 2–7
   features (including owner stats, email delivery, waitlist UI, admin
   reconciliation screens, the Stage 6 accessibility/mobile pass, and Stage 7
@@ -2041,6 +2078,15 @@ Razorpay REST directly (no SDK) behind a `PaymentGateway` adapter.
   and reads `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, and
   `RAZORPAY_WEBHOOK_SECRET` from `.env`. If the keys are empty, gateway calls
   fail retryably with `502 PAYMENT_GATEWAY_ERROR`.
+- `PAYMENT_GATEWAY=demo` is a clearly labelled, database-backed simulated
+  gateway for keyless public demos (used by the Render deployment). Orders are
+  deterministic `order_demo_<paymentId>`, captures are synthetic
+  `pay_demo_<paymentId>` applied through the same `applyCapture` transaction by
+  `POST /payments/demo/confirm`, and refunds are reported as immediate
+  `SUCCEEDED` outcomes (`rfnd_demo_<refundId>`) on the next refund-worker tick.
+  It never contacts an external provider and no real money moves; it is allowed
+  in production. Admin/scheduled reconciliation runs use the active gateway's
+  provider (`demo`).
 - `PAYMENT_GATEWAY=fake` is for tests and local smoke runs without keys. It
   keeps an in-memory ledger and generates `order_fake_*`, `pay_fake_*`, and
   `rfnd_fake_*` ids tagged per process so a persistent dev database does not
@@ -2050,8 +2096,10 @@ Razorpay REST directly (no SDK) behind a `PaymentGateway` adapter.
   HMAC-signed simulated webhooks where relevant). The browser Pay button loads
   Razorpay Checkout on demand, opens it with the server order and key id, then
   posts the signed result to `/payments/razorpay/verify`; when the API returns a
-  fake `order_fake_*` order, the page shows a warning instead of trying to open
-  Checkout. The Stage 7 E2E API uses the fake gateway with an `order_e2e_`
+  demo order (`provider: "demo"`, `simulated: true`), the page instead shows a
+  clearly labelled simulated payment panel and calls `/payments/demo/confirm`;
+  when the API returns a fake `order_fake_*` order, the page shows a warning
+  instead of trying to open Checkout. The Stage 7 E2E API uses the fake gateway with an `order_e2e_`
   prefix so the real verify route runs, and Playwright replaces the Checkout
   script with a mock whose success handler is fed a signature from the
   test-only `/api/v1/__e2e__/payments/capture` control route; that route exists

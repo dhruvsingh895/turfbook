@@ -124,8 +124,8 @@ export function Layout() {
               Turf<span>Book</span>
             </span>
             <p className="muted small">
-              Local sports turf booking — portfolio project. Payments run in Razorpay test mode
-              only; no real money moves.
+              Local sports turf booking — portfolio project. Payments are simulated in demo mode or run
+              in Razorpay test mode only; no real money moves.
             </p>
           </div>
           <p className="muted small footer-meta">Times shown in each turf&apos;s local timezone.</p>

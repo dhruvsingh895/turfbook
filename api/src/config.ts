@@ -34,7 +34,7 @@ const envSchema = z.object({
   SESSION_TTL_HOURS: z.coerce.number().int().min(1).max(8760).default(168),
   HOLD_TTL_SECONDS: z.coerce.number().int().min(30).max(3600).default(600),
   WAITLIST_OFFER_TTL_MINUTES: z.coerce.number().int().min(1).max(120).default(15),
-  PAYMENT_GATEWAY: z.enum(['razorpay', 'fake']).default('razorpay'),
+  PAYMENT_GATEWAY: z.enum(['razorpay', 'demo', 'fake']).default('razorpay'),
   RAZORPAY_KEY_ID: optionalNonEmpty,
   RAZORPAY_KEY_SECRET: optionalNonEmpty,
   RAZORPAY_WEBHOOK_SECRET: optionalNonEmpty,
@@ -96,6 +96,8 @@ if (env.NODE_ENV === 'production' && env.PAYMENT_GATEWAY === 'razorpay') {
   if (!env.RAZORPAY_KEY_SECRET) configErrors.push('  - RAZORPAY_KEY_SECRET: required in production');
   if (!env.RAZORPAY_WEBHOOK_SECRET) configErrors.push('  - RAZORPAY_WEBHOOK_SECRET: required in production');
 }
+// PAYMENT_GATEWAY=demo is allowed in production without Razorpay keys: it is a
+// clearly labelled simulated gateway that never contacts a payment provider.
 if (env.NODE_ENV === 'production' && !env.SMTP_HOST) {
   configErrors.push('  - SMTP_HOST: required in production');
 }

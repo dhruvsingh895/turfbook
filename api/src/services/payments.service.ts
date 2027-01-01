@@ -3,8 +3,9 @@ import { config } from '../config';
 import { withTransaction } from '../db/pool';
 import type { AuthUser, BookingDto, PaymentStatus, RefundDto, UserRole } from '../domain/types';
 import { AppError } from '../http/errors';
-import type { VerifyRazorpayPaymentInput } from '../http/payment-schemas';
+import type { DemoConfirmInput, VerifyRazorpayPaymentInput } from '../http/payment-schemas';
 import { writeAudit } from './audit';
+import { demoPaymentId } from './demo-gateway';
 import { enqueueOutbox } from './outbox';
 import { isGatewayError, type GatewayPayment, type PaymentGateway } from './payment-gateway';
 import { verifyCheckoutSignature } from './payment-signatures';
@@ -28,7 +29,7 @@ export interface ApplyCaptureInput {
     GatewayPayment,
     'id' | 'orderId' | 'amountMinor' | 'currency' | 'status' | 'capturedAt' | 'createdAt'
   >;
-  source: 'verify' | 'webhook' | 'reconciliation';
+  source: 'verify' | 'webhook' | 'reconciliation' | 'demo';
   actorUserId?: string | null;
   actorRole?: UserRole | null;
   /** Set when called from a reconciliation run so any issue links to that run. */
@@ -485,6 +486,10 @@ export async function applyCapture(pool: Pool, input: ApplyCaptureInput): Promis
 
 export interface PaymentOrderDto {
   bookingId: string;
+  /** `demo` uses the simulated local flow; `razorpay` opens Razorpay Checkout. */
+  provider: 'razorpay' | 'demo';
+  /** True when the order belongs to the simulated demo gateway (no real money). */
+  simulated: boolean;
   razorpayOrderId: string;
   razorpayKeyId: string;
   amountMinor: number;
@@ -507,21 +512,29 @@ interface PaymentOrderLookupRow extends PaymentRow {
 function toPaymentOrderDto(params: {
   bookingId: string;
   orderId: string;
+  provider: 'razorpay' | 'demo';
   gateway: PaymentGateway;
   amountMinor: number;
   holdExpiresAt: Date;
   fullName: string;
   email: string;
 }): PaymentOrderDto {
+  const simulated = params.provider === 'demo';
   return {
     bookingId: params.bookingId,
+    provider: params.provider,
+    simulated,
     razorpayOrderId: params.orderId,
-    razorpayKeyId: params.gateway.publicKeyId,
+    razorpayKeyId: simulated ? '' : params.gateway.publicKeyId,
     amountMinor: params.amountMinor,
     currency: 'INR',
     holdExpiresAt: toIso(params.holdExpiresAt),
     prefill: { name: params.fullName, email: params.email },
   };
+}
+
+function uiProvider(provider: string): 'razorpay' | 'demo' {
+  return provider === 'demo' ? 'demo' : 'razorpay';
 }
 
 function isHoldPayable(row: { reservation_status: ReservationStatus; hold_expires_at: Date | null; start_at: Date; db_now: Date }): boolean {
@@ -595,6 +608,7 @@ export async function createPaymentOrder(
     return toPaymentOrderDto({
       bookingId,
       orderId: initial.provider_order_id,
+      provider: uiProvider(initial.provider),
       gateway,
       amountMinor: initial.amount_minor,
       holdExpiresAt: initial.hold_expires_at,
@@ -679,6 +693,7 @@ export async function createPaymentOrder(
       return toPaymentOrderDto({
         bookingId,
         orderId: payment.provider_order_id,
+        provider: uiProvider(payment.provider),
         gateway,
         amountMinor: payment.amount_minor,
         holdExpiresAt: reservation.hold_expires_at!,
@@ -714,6 +729,7 @@ export async function createPaymentOrder(
     return toPaymentOrderDto({
       bookingId,
       orderId: saved.provider_order_id,
+      provider: uiProvider(saved.provider),
       gateway,
       amountMinor: saved.amount_minor,
       holdExpiresAt: reservation.hold_expires_at!,
@@ -739,6 +755,9 @@ export async function verifyRazorpayPayment(
   params: { user: AuthUser; input: VerifyRazorpayPaymentInput },
 ): Promise<{ status: 200 | 202; data: VerifyPaymentResponseDto }> {
   const { user, input } = params;
+  if (gateway.provider !== 'razorpay') {
+    throw new AppError(404, 'NOT_FOUND', 'Razorpay payments are not enabled.');
+  }
 
   const lookup = await pool.query<{
     id: string;
@@ -828,6 +847,82 @@ export async function verifyRazorpayPayment(
   });
   if (result.outcome === 'MISMATCH' || !result.bookingId || !result.bookingStatus || !result.paymentStatus) {
     throw new AppError(400, 'PAYMENT_NOT_VERIFIED', 'Payment details do not match this order.');
+  }
+  const paymentStatus =
+    result.paymentStatus === 'PAID'
+      ? 'PAID'
+      : result.paymentStatus === 'UNALLOCATED'
+        ? 'UNALLOCATED'
+        : 'PENDING';
+  return {
+    status: 200,
+    data: {
+      bookingId: result.bookingId,
+      bookingStatus: result.bookingStatus,
+      paymentStatus,
+      refund: result.refund,
+    },
+  };
+}
+
+/**
+ * Completes a simulated demo payment. Only available when the configured
+ * gateway is `demo`: it validates that the order belongs to the caller's
+ * booking and feeds a synthetic captured payment into the same applyCapture
+ * transaction used by verified Razorpay captures. No external provider is
+ * contacted and no real money moves. Repeated calls are idempotent.
+ */
+export async function confirmDemoPayment(
+  pool: Pool,
+  gateway: PaymentGateway,
+  params: { user: AuthUser; input: DemoConfirmInput },
+): Promise<{ status: 200; data: VerifyPaymentResponseDto }> {
+  if (gateway.provider !== 'demo') {
+    throw new AppError(404, 'NOT_FOUND', 'Demo payments are not enabled.');
+  }
+  const { user, input } = params;
+
+  const lookup = await pool.query<{
+    id: string;
+    reservation_id: string;
+    provider: string;
+    provider_order_id: string;
+    amount_minor: number;
+    currency: 'INR';
+    player_id: string | null;
+  }>(
+    `SELECT p.id, p.reservation_id, p.provider, p.provider_order_id, p.amount_minor, p.currency,
+            r.player_id
+       FROM payments p
+       JOIN reservations r ON r.id = p.reservation_id
+      WHERE p.provider_order_id = $1 AND r.kind = 'BOOKING'`,
+    [input.orderId],
+  );
+  const local = lookup.rows[0];
+  if (!local || local.player_id !== user.id || local.provider !== 'demo') {
+    throw new AppError(404, 'NOT_FOUND', 'Payment order not found.');
+  }
+
+  const providerPaymentId = demoPaymentId(local.id);
+  const capturedAt = new Date();
+  const result = await applyCapture(pool, {
+    orderId: local.provider_order_id,
+    providerPaymentId,
+    gatewayPayment: {
+      id: providerPaymentId,
+      orderId: local.provider_order_id,
+      amountMinor: local.amount_minor,
+      currency: local.currency,
+      status: 'captured',
+      createdAt: capturedAt,
+      capturedAt,
+    },
+    source: 'demo',
+    actorUserId: user.id,
+    actorRole: user.role,
+  });
+  if (result.outcome === 'MISMATCH' || !result.bookingId || !result.bookingStatus || !result.paymentStatus) {
+    throw new AppError(400, 'PAYMENT_NOT_VERIFIED', 'Demo payment could not be verified.');
   }
   const paymentStatus =
     result.paymentStatus === 'PAID'

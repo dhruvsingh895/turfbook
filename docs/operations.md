@@ -309,17 +309,21 @@ database and swap to it so the old data remains available for rollback:
 ```powershell
 Copy-Item .env.production.example .env.production
 # Edit .env.production: set URL-safe Postgres/Redis passwords, APP_ORIGIN to the
-# public origin (for local verification: http://localhost:8080), Razorpay test
-# keys, SMTP or bundled Mailpit, admin credentials, and BACKUP_ENCRYPTION_KEY.
+# public origin (for local verification: http://localhost:8080), payments
+# (`PAYMENT_GATEWAY=demo` for keyless simulated payments, or `razorpay` with real
+# test keys), SMTP or bundled Mailpit, admin credentials, and BACKUP_ENCRYPTION_KEY.
 docker compose --env-file .env.production -f docker-compose.prod.yml up -d --build
 docker compose --env-file .env.production -f docker-compose.prod.yml run --rm api node dist/scripts/seed-admin.js
 docker compose --env-file .env.production -f docker-compose.prod.yml ps
 ```
 
 - Production config validation rejects `PAYMENT_GATEWAY=fake`, missing
-  `APP_ORIGIN`, missing Razorpay keys/webhook secret, and missing `SMTP_HOST` /
-  `EMAIL_FROM`. Local verification used placeholder Razorpay test strings
-  because no live payment calls were made.
+  `APP_ORIGIN`, missing Razorpay keys/webhook secret when
+  `PAYMENT_GATEWAY=razorpay`, and missing `SMTP_HOST` / `EMAIL_FROM`.
+  `PAYMENT_GATEWAY=demo` is allowed in production without Razorpay keys and
+  uses the clearly labelled simulated demo gateway (no external calls, no real
+  money). Local verification used placeholder Razorpay test strings because no
+  live payment calls were made.
 - `mailpit` is the default bundled SMTP sink for the demo: Mailpit SMTP is at
   `mailpit:1025` on the private network, and its web inbox is at
   `http://127.0.0.1:8026` on the host. For real email, set `SMTP_HOST` /
@@ -449,12 +453,20 @@ temporary Cloudflare Quick Tunnel.
 - **Render env:** `NODE_ENV=production`,
   `APP_ORIGIN=https://turfbook-ycdr.onrender.com`, internal `DATABASE_URL`,
   `REDIS_URL=redis://127.0.0.1:6379/0`, `TRUST_PROXY=true`, `LOG_LEVEL=info`,
-  `PAYMENT_GATEWAY=razorpay` with non-empty placeholder
-  `RAZORPAY_KEY_ID`/`RAZORPAY_KEY_SECRET`/`RAZORPAY_WEBHOOK_SECRET`,
-  `SMTP_HOST=127.0.0.1`, `SMTP_PORT=1025`, `SMTP_SECURE=false`,
+  `PAYMENT_GATEWAY=demo` (clearly labelled simulated demo gateway; no Razorpay
+  keys required), `SMTP_HOST=127.0.0.1`, `SMTP_PORT=1025`, `SMTP_SECURE=false`,
   `EMAIL_FROM=bookings@turf.local`, `ADMIN_EMAIL=admin@turf.local`, a random
   28-character `ADMIN_PASSWORD`, and `ADMIN_FULL_NAME=TurfBook Admin`. Secrets
   are only in Render env and local temp files, never committed.
+- **Payment mode on Render:** `PAYMENT_GATEWAY=demo` uses the database-backed
+  simulated gateway (`order_demo_<paymentId>`, `pay_demo_<paymentId>`,
+  `rfnd_demo_<refundId>`); no card/UPI details are collected, no external
+  gateway is contacted, and no real money moves. Admin and scheduled
+  reconciliation runs record provider `demo`; simulated refunds created by
+  cancellation or late capture settle as `SUCCEEDED` on the next refund-worker
+  tick. Switching to real Razorpay test mode requires setting
+  `PAYMENT_GATEWAY=razorpay` plus real test keys and webhook secret in Render
+  and redeploying.
 - **Deploying updates:** push to `main`; if Render does not auto-deploy, trigger
   it from the dashboard or via the Render API:
   `POST https://api.render.com/v1/services/srv-dcrm7cfb9u1s73b1nnr0/deploys`
@@ -492,9 +504,10 @@ temporary Cloudflare Quick Tunnel.
   idle (next request can take ~1 minute); 1 GB Postgres with no backups, expires
   `2027-01-31 08:27 UTC` with a 14-day upgrade grace before deletion; ephemeral
   container filesystem and in-memory Redis; outbound SMTP 25/465/587 blocked,
-  so Mailpit captures mail that is never delivered; placeholder Razorpay keys
-  mean paid checkout/webhook calls fail; `/metrics` is not exposed publicly;
-  no custom domain or SSH/one-off jobs.
+  so Mailpit captures mail that is never delivered; the public demo uses
+  `PAYMENT_GATEWAY=demo` (simulated payments/refunds, no Razorpay Checkout or
+  webhooks); `/metrics` is not exposed publicly; no custom domain or SSH/one-off
+  jobs.
 
 ### Permanent-host deployment checklist (still open)
 

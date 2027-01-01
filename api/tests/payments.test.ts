@@ -419,4 +419,28 @@ describe('POST /payments/razorpay/verify', () => {
     expect(hook.status).toBe(200);
     expect(await countRows('SELECT count(*)::text AS count FROM refunds')).toBe(1);
   });
+
+  it('keeps the demo confirm route disabled when a non-demo gateway is configured', async () => {
+    const { turf, startAt } = await setupTurf();
+    const player = await registerPlayer(ctx);
+    const hold = await createHoldFixture(ctx, player.agent, turf.id, startAt);
+    const order = await createPaymentOrderFor(player.agent, hold.bookingId);
+
+    const res = await player.agent
+      .post('/api/v1/payments/demo/confirm')
+      .set('Origin', TEST_ORIGIN)
+      .send({ orderId: order.razorpayOrderId });
+    expect(res.status).toBe(404);
+    expect(res.body.error.code).toBe('NOT_FOUND');
+
+    const payment = await ctx.pool.query(
+      'SELECT status, provider, provider_payment_id FROM payments WHERE id = $1',
+      [hold.paymentId],
+    );
+    expect(payment.rows[0]).toEqual({
+      status: 'PENDING',
+      provider: 'razorpay',
+      provider_payment_id: null,
+    });
+  });
 });

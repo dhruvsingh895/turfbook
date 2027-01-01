@@ -89,6 +89,11 @@ export const verifyRazorpayPaymentBodySchema = z.strictObject({
 });
 export type VerifyRazorpayPaymentInput = z.output<typeof verifyRazorpayPaymentBodySchema>;
 
+export const demoConfirmBodySchema = z.strictObject({
+  orderId: z.string().trim().min(1, 'orderId is required.').max(200, 'orderId is too long.'),
+});
+export type DemoConfirmInput = z.output<typeof demoConfirmBodySchema>;
+
 export const reconciliationIssuesQuerySchema = z.object({
   status: z.enum(['OPEN', 'RESOLVED', 'IGNORED']).optional(),
   page: pageSchema,

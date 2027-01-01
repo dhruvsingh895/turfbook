@@ -774,9 +774,10 @@ function ReconciliationSection() {
           <div>
             <h2>Gateway reconciliation</h2>
             <p className="muted">
-              Check recent Razorpay test-mode payments and refunds against local records. A run
-              covers the configured rolling window plus every non-terminal local payment, refund,
-              and webhook event.
+              Check recent gateway payments and refunds against local records. A run covers the
+              configured rolling window plus every non-terminal local payment, refund, and webhook
+              event; the gateway is Razorpay test mode or the simulated demo gateway depending on
+              server configuration.
             </p>
           </div>
           <button
@@ -993,7 +994,7 @@ function ReconciliationSection() {
                       <p className="muted small">
                         {resolving.status === 'RESOLVED'
                           ? 'Mark it resolved once the underlying payment or refund record has been fixed or confirmed in the gateway.'
-                          : 'Ignore it when no action is needed, for example a known test-mode artifact. It stays visible in the audit trail.'}
+                          : 'Ignore it when no action is needed, for example a known test-mode or demo artifact. It stays visible in the audit trail.'}
                       </p>
                       <div className="field">
                         <label htmlFor={`recon-note-${issue.id}`}>
@@ -1005,7 +1006,7 @@ function ReconciliationSection() {
                           value={note}
                           onChange={(event) => setNote(event.target.value)}
                           maxLength={1000}
-                          placeholder="e.g. Retried refund; matched in Razorpay test dashboard"
+                          placeholder="e.g. Retried refund; matched in gateway records"
                         />
                       </div>
                       {resolveError && <Alert variant="error">{resolveError}</Alert>}
@@ -1138,9 +1139,9 @@ export function AdminPage() {
           <p className="eyebrow">Admin console</p>
           <h1>Approvals, reconciliation &amp; audit</h1>
           <p className="muted">
-            Review owner applications, work through Razorpay test-mode reconciliation issues
-            (including failed refund retries), and inspect the append-only record of actions taken
-            in TurfBook.
+            Review owner applications, work through payment reconciliation issues (including
+            failed refund retries), and inspect the append-only record of actions taken in
+            TurfBook.
           </p>
         </div>
       </div>
