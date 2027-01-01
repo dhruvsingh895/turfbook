@@ -105,6 +105,8 @@ log "starting TurfBook web=$WEB_PORT api=127.0.0.1:$API_PORT origin=$APP_ORIGIN"
 # 1. Loopback Redis. State is intentionally ephemeral: sessions live in Postgres
 #    and the outbox is durable in Postgres, so a restart only resets rate-limit
 #    counters and any queued BullMQ retries (which the dispatcher recovers).
+#    Helper logs go to /dev/null: Render's platform probes loopback ports with
+#    HTTP, which makes Redis/Mailpit log protocol warnings several times a second.
 redis-server \
   --bind 127.0.0.1 \
   --port 6379 \
@@ -112,7 +114,8 @@ redis-server \
   --appendonly no \
   --dir /tmp \
   --maxmemory 64mb \
-  --maxmemory-policy noeviction &
+  --maxmemory-policy noeviction \
+  --logfile /dev/null &
 REDIS_PID=$!
 ALL_PIDS+=("$REDIS_PID")
 redis_ready=0
@@ -140,9 +143,10 @@ mailpit \
   --database /tmp/mailpit.db \
   --max 100 \
   --disable-version-check \
-  --quiet &
+  --quiet >/dev/null 2>&1 &
 MAILPIT_PID=$!
 ALL_PIDS+=("$MAILPIT_PID")
+wait_for_http "Mailpit" "http://127.0.0.1:8025/readyz" 40 "$MAILPIT_PID"
 log "mailpit ready"
 
 # 3. Migrations + admin seed. Both are idempotent; retry briefly in case the
