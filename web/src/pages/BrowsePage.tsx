@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Alert, EmptyState, Loading, Pagination } from '../components/ui';
 import { api, buildQuery, errorMessage } from '../lib/api';
@@ -7,6 +7,10 @@ import { useDocumentTitle } from '../lib/useDocumentTitle';
 import type { PaginationDto, PublicTurfListItemDto } from '../types';
 
 const PAGE_SIZE = 12;
+
+function filterKey(q: string, city: string, sport: string): string {
+  return JSON.stringify([q, city, sport]);
+}
 
 export function BrowsePage() {
   useDocumentTitle('Find sports turfs');
@@ -24,11 +28,22 @@ export function BrowsePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  // Filter params this form applied itself. React Router commits navigations
+  // in a transition, so the URL can catch up after the user has already typed
+  // the next query; that commit must not overwrite the draft inputs.
+  const selfAppliedKey = useRef<string | null>(null);
+  const appliedKey = filterKey(qParam, cityParam, sportParam);
+
   useEffect(() => {
+    if (selfAppliedKey.current === appliedKey) {
+      selfAppliedKey.current = null;
+      return;
+    }
+    selfAppliedKey.current = null;
     setQ(qParam);
     setCity(cityParam);
     setSport(sportParam);
-  }, [qParam, cityParam, sportParam]);
+  }, [appliedKey, qParam, cityParam, sportParam]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -62,14 +77,23 @@ export function BrowsePage() {
 
   function applyFilters(event: FormEvent) {
     event.preventDefault();
+    const trimmedQ = q.trim();
+    const trimmedCity = city.trim();
     const next = new URLSearchParams();
-    if (q.trim()) next.set('q', q.trim());
-    if (city.trim()) next.set('city', city.trim());
+    if (trimmedQ) next.set('q', trimmedQ);
+    if (trimmedCity) next.set('city', trimmedCity);
     if (sport) next.set('sport', sport);
+    setQ(trimmedQ);
+    setCity(trimmedCity);
+    selfAppliedKey.current = filterKey(trimmedQ, trimmedCity, sport);
     setSearchParams(next);
   }
 
   function clearFilters() {
+    selfAppliedKey.current = filterKey('', '', '');
+    setQ('');
+    setCity('');
+    setSport('');
     setSearchParams(new URLSearchParams());
   }
 

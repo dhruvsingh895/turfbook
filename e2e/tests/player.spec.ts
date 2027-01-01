@@ -38,10 +38,28 @@ test('player registers on mobile, searches, books and pays, then cancels with a 
   await page.locator('#search-q').fill('Riverside');
   await page.locator('#search-city').fill('Pune');
   await page.locator('#search-sport').selectOption('football');
+  const filteredResponse = page.waitForResponse(
+    (res) =>
+      res.request().method() === 'GET' &&
+      res.url().includes('/api/v1/turfs?') &&
+      res.url().includes('q=Riverside') &&
+      res.url().includes('city=Pune') &&
+      res.url().includes('sport=football'),
+  );
   await page.getByRole('button', { name: 'Search turfs' }).click();
+  await expect(page).toHaveURL(/[?&]q=Riverside/);
+  await filteredResponse;
   await expect(page.locator('.turf-card').filter({ hasText: 'E2E Riverside Turf' })).toBeVisible();
+  const emptyResponse = page.waitForResponse(
+    (res) =>
+      res.request().method() === 'GET' &&
+      res.url().includes('/api/v1/turfs?') &&
+      res.url().includes('q=NoSuchVenue'),
+  );
   await page.locator('#search-q').fill('NoSuchVenue');
   await page.getByRole('button', { name: 'Search turfs' }).click();
+  await expect(page).toHaveURL(/[?&]q=NoSuchVenue/);
+  await emptyResponse;
   await expect(page.getByText('No turfs match those filters')).toBeVisible();
   await page.getByRole('button', { name: 'Clear filters' }).first().click();
   await expect(page.locator('.turf-card').filter({ hasText: 'E2E Riverside Turf' })).toBeVisible();
