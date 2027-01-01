@@ -10,7 +10,55 @@ turfs: players find and book slots, pay in test mode, cancel, and join waitlists
 owners manage turfs, schedules, peak pricing, and blocked dates and see earnings
 and occupancy; admins approve owners and review an audit log.
 
-> **Status: Stage 8 implemented; GitHub CI is green and API/web images are published to GHCR — observability, encrypted backups, production Compose stack, and CI/CD workflows; a permanent hosted deployment and the final demo README are Stage 9.** The API (`api/`) handles player signup/login with server-side sessions, owner applications and admin approval, owner turf management (schedules, peak pricing, blocked dates), public search and availability, booking holds protected by a PostgreSQL exclusion constraint and idempotency keys, Razorpay test-mode payment orders and checkout verification, signature-verified webhooks, player/owner cancellations with full refunds, FIFO waitlist offers, background refund/expiry/reconciliation workers, transactional email delivery through the outbox + BullMQ + SMTP worker, and owner earnings/occupancy stats. The React app (`web/`) adds signup/login, owner application and approval screens, turf search, availability, hold creation and waitlist joining, the player waitlist page with server-clock offer countdowns, bookings with a server-clock hold countdown and Razorpay Checkout wiring, cancellations, an owner studio (details, hours, peak prices, blocked dates, bookings, earnings & occupancy), and an admin console (approvals, reconciliation issues/runs/retry, audit log). Local email is captured by Mailpit. Stage 7 adds a committed mobile-viewport Playwright E2E suite (`e2e/`) for player, owner, and admin journeys against an isolated `_e2e` database and Redis DB 2, a 100-player same-slot booking race and waitlist concurrency tests, and a reproducible load harness (`npm run load:test`) with before/after measurements (availability p95 1122.9 ms -> 118.8 ms, booking hold p95 310.2 ms -> 148.1 ms, list/detail p95 100.2/104.8 ms -> 67.7/61.1 ms). Stage 8 adds JSON request logs with route templates and user ids, `/metrics` plus `npm run ops:check` operational signals, Prometheus alert rules, AES-256-GCM encrypted Postgres backups with a documented restore drill, a production Compose stack (`docker-compose.prod.yml`) with API/web images, and GitHub Actions CI/publish workflows. The repository is published at [github.com/dhruvsingh895/turfbook](https://github.com/dhruvsingh895/turfbook): CI is green on GitHub (API tests, web build, Linux Chromium E2E, Docker Compose builds) and the publish workflow has pushed the API and web images to GHCR (`ghcr.io/dhruvsingh895/turfbook-api`, `ghcr.io/dhruvsingh895/turfbook-web`). A permanent hosted URL still needs hosting credentials; the production stack has been verified locally and from the published GHCR images, and the permanent live demo/final README remain Stage 9. All payments are Razorpay **test mode** only; no real money moves. API, concurrency, load, and E2E checks use the fake gateway with signed simulated captures/webhooks and a mocked Razorpay Checkout script (the real `/payments/razorpay/verify` path still runs); real test-mode checkout and live webhook delivery still need test keys in `.env` and a public HTTPS tunnel.
+> **Status: Stage 8 implemented and a public demo is live on Render's free tier at [turfbook-ycdr.onrender.com](https://turfbook-ycdr.onrender.com); GitHub CI is green and API/web images are published to GHCR.** The API (`api/`) handles player signup/login with server-side sessions, owner applications and admin approval, owner turf management (schedules, peak pricing, blocked dates), public search and availability, booking holds protected by a PostgreSQL exclusion constraint and idempotency keys, Razorpay test-mode payment orders and checkout verification, signature-verified webhooks, player/owner cancellations with full refunds, FIFO waitlist offers, background refund/expiry/reconciliation workers, transactional email delivery through the outbox + BullMQ + SMTP worker, and owner earnings/occupancy stats. The React app (`web/`) adds signup/login, owner application and approval screens, turf search, availability, hold creation and waitlist joining, the player waitlist page with server-clock offer countdowns, bookings with a server-clock hold countdown and Razorpay Checkout wiring, cancellations, an owner studio (details, hours, peak prices, blocked dates, bookings, earnings & occupancy), and an admin console (approvals, reconciliation issues/runs/retry, audit log). Local email is captured by Mailpit. Stage 7 adds a committed mobile-viewport Playwright E2E suite (`e2e/`) for player, owner, and admin journeys against an isolated `_e2e` database and Redis DB 2, a 100-player same-slot booking race and waitlist concurrency tests, and a reproducible load harness (`npm run load:test`) with before/after measurements (availability p95 1122.9 ms -> 118.8 ms, booking hold p95 310.2 ms -> 148.1 ms, list/detail p95 100.2/104.8 ms -> 67.7/61.1 ms). Stage 8 adds JSON request logs with route templates and user ids, `/metrics` plus `npm run ops:check` operational signals, Prometheus alert rules, AES-256-GCM encrypted Postgres backups with a documented restore drill, a production Compose stack (`docker-compose.prod.yml`) with API/web images, and GitHub Actions CI/publish workflows. The repository is published at [github.com/dhruvsingh895/turfbook](https://github.com/dhruvsingh895/turfbook): CI is green on GitHub (API tests, web build, Linux Chromium E2E, Docker Compose builds) and the publish workflow has pushed the API and web images to GHCR (`ghcr.io/dhruvsingh895/turfbook-api`, `ghcr.io/dhruvsingh895/turfbook-web`). The Render demo is a temporary free-tier showcase (it sleeps after ~15 min idle and its free Postgres expires 2027-01-31), not permanent production hosting; the local production stack has also been verified from the published GHCR images. All payments are Razorpay **test mode** only; no real money moves. API, concurrency, load, and E2E checks use the fake gateway with signed simulated captures/webhooks and a mocked Razorpay Checkout script (the real `/payments/razorpay/verify` path still runs); real test-mode checkout and live webhook delivery still need real Razorpay test keys and a public HTTPS webhook URL (the Render demo currently uses placeholder keys).
+
+## Live demo (Render free tier)
+
+**Open the site:** <https://turfbook-ycdr.onrender.com>
+
+| Role | Email | Password |
+|---|---|---|
+| Owner | `demo.owner@turfbook.local` | `TurfbookDemo!2026` |
+| Player | `demo.player@turfbook.local` | `TurfbookDemo!2026` |
+| Admin | `admin@turf.local` | set via Render env `ADMIN_PASSWORD` (not committed) |
+
+Seeded demo turfs: **PlayZone Arena** (Kothrud, Pune; football + cricket),
+**SmashPoint Badminton Club** (Indiranagar, Bengaluru; badminton), and
+**Hoops & Turf Sports Park** (Bandra West, Mumbai; basketball + football).
+
+**What works publicly:** browsing/search, signup/login for all roles, owner
+application + admin approval, owner turf/hours/pricing/blocked-date management,
+player booking holds and waitlist (email links are captured by the in-container
+Mailpit, not delivered), and admin console screens. The three demo accounts above
+are seeded through the real API.
+
+**Honest free-tier limits (read before sharing widely):**
+
+- **Sleep:** Render's free web service spins down after about 15 minutes without
+  traffic; the next visit can take up to about a minute to wake.
+- **Database expiry:** Render's free Postgres was created on 2027-01-01 and
+  **expires on 2027-01-31 at 08:27 UTC**. After expiry Render allows a 14-day
+  upgrade grace window before deletion. Treat it as disposable demo data, not
+  durable storage; upgrade the Postgres plan or migrate to a persistent database
+  before then.
+- **Payments are placeholders:** production config requires Razorpay env values,
+  so the demo has placeholder test values. Browsing and management work, but
+  real Checkout order creation and Razorpay webhooks will not work until real
+  Razorpay test-mode keys + webhook secret and URL are set in Render and the
+  service is redeployed.
+- **Email is not delivered:** Render free services block outbound SMTP, so the
+  container runs Mailpit on loopback and captures mail in memory/ephemeral disk.
+  Verification/reset/booking emails are not sent to real inboxes and captured
+  mail disappears on restart.
+- **Ephemeral local state:** the container filesystem and loopback Redis reset
+  on restart. Sessions, bookings, users, and outbox rows persist in Postgres;
+  rate-limit counters and queued BullMQ retries recover from Postgres or reset.
+- **Free tier resources:** 0.1 CPU / 512 MB RAM for the web service, 1 GB for
+  Postgres, no SSH/one-off jobs, no backups, no permanent custom domain.
+- **Deploys:** the service is linked to `main` in this repository. The
+  API-created service did not auto-deploy a follow-up push during setup, so
+  trigger deploys through the Render dashboard/API (or reconnect its GitHub
+  integration) after pushing.
 
 ## Stack
 
@@ -24,7 +72,8 @@ and occupancy; admins approve owners and review an audit log.
 | Email | Transactional outbox written in domain transactions → BullMQ dispatcher/worker → SMTP (nodemailer); Mailpit locally |
 | Observability | JSON request logs (request id, user id when authenticated, route template, status, duration); `/health/live`, `/health/ready`; Prometheus `/metrics` + DB-backed operational signals; `npm run ops:check`; optional Prometheus profile with 10 alert rules |
 | Backups | Daily streaming `pg_dump` encrypted with AES-256-GCM + SHA-256 manifest, retention, and a scratch-database restore drill (`npm run backup:db`, `npm run restore:drill`) |
-| Production / CI | `docker-compose.prod.yml` (API image, nginx web gateway, Postgres, Redis, backup loop, Mailpit, optional Prometheus); GitHub Actions `ci.yml` (green on GitHub) and GHCR `publish.yml` (API/web images published) |
+| Hosted demo | Render free Web Service (Docker, Oregon) running `deploy/render/Dockerfile` (API + nginx web + loopback Redis + loopback Mailpit) plus a Render free Postgres 17; live at <https://turfbook-ycdr.onrender.com> (free-tier sleep + 30-day database expiry caveats above) |
+| Production / CI | `docker-compose.prod.yml` (API image, nginx web gateway, Postgres, Redis, backup loop, Mailpit, optional Prometheus); GitHub Actions `ci.yml` (green on GitHub; also builds the Render image) and GHCR `publish.yml` (API/web images published) |
 | Local infrastructure | Dev Compose stack (`docker-compose.yml`: Postgres 17 on 5434, Redis 7 on 6379, Mailpit on 1025/8025) |
 | Tests | Vitest unit + integration against real Postgres/Redis (19 files, 152 tests, including the 100-request same-slot race, waitlist concurrency, observability, and backup crypto); committed Playwright mobile E2E (`e2e/`, 6 tests; Edge on Windows, bundled Chromium on Linux/CI); reproducible load harness (`npm run load:test`) |
 
@@ -37,8 +86,9 @@ and occupancy; admins approve owners and review an audit log.
 ├── docker-compose.prod.yml     # production/demo stack: migrate, api, web, postgres, redis, backup, mailpit, optional prometheus
 ├── .env.example                # Placeholder dev configuration (never commit .env)
 ├── .env.production.example     # Production env template (copy to git-ignored .env.production)
-├── .dockerignore               # API image build context exclusions (root context)
+├── .dockerignore               # root build context exclusions (api + Render images)
 ├── .github/workflows/          # ci.yml (API, web, E2E, docker) + publish.yml (GHCR images)
+├── deploy/render/              # Render all-in-one Dockerfile, entrypoint, nginx template
 ├── deploy/prometheus/          # prometheus.yml scrape config + alerts.yml (10 rules)
 ├── docs/
 │   ├── requirements.md         # Scope, rules, invariants, NFRs, edge cases
@@ -426,11 +476,13 @@ How it behaves:
   metrics plus database-backed operational gauges; Prometheus alert rules,
   encrypted backups/restore drill, a production Compose stack, and CI/publish
   workflows are in the repo, CI is green on GitHub, and GHCR images are
-  published. A permanent hosted deployment and the final demo README are
-  Stage 9 (hosting credentials pending); the local Compose stack was also
-  verified from the published GHCR images. Manual screen-reader, real-device,
-  and real Razorpay test-mode checkout testing have also not been done yet
-  (see Stage 6/7 limitations).
+  published. A public Stage 9 demo is live on Render's free tier at
+  <https://turfbook-ycdr.onrender.com> (see [Live demo](#live-demo-render-free-tier));
+  the local Compose stack was also verified from the published GHCR images.
+  Free-tier sleep/database expiry, real Razorpay test-mode keys/webhooks, and
+  custom-domain permanent hosting remain limitations; manual screen-reader,
+  real-device, and real Razorpay test-mode checkout testing have also not been
+  done yet (see Stage 6/7 limitations).
 
 ## How Stage 4 behaves
 
@@ -847,12 +899,13 @@ How it behaves:
   scenarios, synthetic data (60 active turfs), and no real Razorpay calls.
   Requirements §5.3's numbers (<300 ms p95 GETs at 50 users; <500 ms p95 booking
   DB work; zero oversells; <1% 5xx) are targets, not automatically deployment
-  results — they were met in this local harness, but the deployed demo must be
-  measured separately on the Stage 9 deployment. E2E still uses a mocked Razorpay Checkout
-  script, the fake gateway, and test-only control routes, runs only on
-  Chromium/Edge, and is not visual-regression or manual accessibility testing.
-  Real test-mode checkout and live webhook delivery remain pending keys in
-  `.env` and a public HTTPS tunnel.
+  results — they were met in this local harness, but the live Render free-tier
+  demo (0.1 CPU / 512 MB RAM) has not been load-tested separately. E2E still
+  uses a mocked Razorpay Checkout script, the fake gateway, and test-only
+  control routes, runs only on Chromium/Edge, and is not visual-regression or
+  manual accessibility testing. Real test-mode checkout and live webhook
+  delivery remain pending real Razorpay test keys (in `.env` locally or Render
+  env for the hosted demo) and a public HTTPS webhook URL.
 
 ## How Stage 8 behaves (observability, backups, deployment, CI/CD)
 
@@ -965,7 +1018,8 @@ because the API port is not published.
   24 hours of writes can be lost (there is no WAL/PITR). The ~1.1 s restore on
   a 71 KB local database proves encryption, decryption, restore, and checks
   work; it is **not** a fresh-host RTO ≤ 1 hour demonstration at production
-  volume. That end-to-end drill on the deployed host remains for Stage 9.
+  volume. That end-to-end drill has not been run on the Render demo, which has
+  no off-host backup schedule and uses an expiring free Postgres.
 - **Redis is reconstructible:** Postgres is the source of truth for sessions,
   idempotency, reservations, payments, refunds, outbox rows, and webhooks.
   Redis holds only rate-limit/lockout counters and the BullMQ `outbox-emails`
@@ -988,8 +1042,10 @@ because the API port is not published.
 - **API image (`api/Dockerfile`):** builds from repo root so `db/migrations` is
   included; multi-stage Node 24 build; runtime runs as non-root `node`, installs
   PostgreSQL 17 client tools, sets `MIGRATIONS_DIR=/app/db/migrations`, and
-  health-checks `/health/ready`. Root `.dockerignore` excludes web, e2e, env
-  files, node_modules, dist, docs, compose files, and README.
+  health-checks `/health/ready`. Root `.dockerignore` excludes e2e, env files,
+  node_modules, dist, docs, compose files, and README; `web/` stays in the root
+  context for the Render all-in-one image, while `api/Dockerfile` copies only
+  `api/` and `db/migrations/`.
 - **Web image (`web/Dockerfile` + `web/nginx.conf`):** builds the Vite bundle,
   serves it with SPA fallback to `/index.html`, `/healthz`, and proxies `/api/`
   to `http://api:3000` preserving `Host`, `X-Real-IP`, `X-Forwarded-For`,
@@ -1016,13 +1072,13 @@ because the API port is not published.
   returned `200 text/plain; version=0.0.4`, route-normalized counters,
   `turfbook_db_up 1`, and zero-valued gauges. `.env.production`, the stack, and
   volumes were removed after verification.
-- **Published to GitHub; no permanent public host yet:** the source is at
+- **Published to GitHub; hosted on Render free tier:** the source is at
   <https://github.com/dhruvsingh895/turfbook>. CI run `53019542695` on `16efc98`
   passed all four jobs on GitHub-hosted Ubuntu (API 152 tests, web
   typecheck/build, Linux bundled-Chromium E2E 6/6, Docker Compose config/build),
-  and latest CI run `53096281712` on `065aa67` also passed all four jobs after
-  fixing the browse-search timing race described below. Publish run
-  `53019783157` pushed `ghcr.io/dhruvsingh895/turfbook-api` and
+  and CI run `53096281712` on `065aa67` also passed all four jobs after fixing
+  the browse-search timing race described below. Publish run `53019783157`
+  pushed `ghcr.io/dhruvsingh895/turfbook-api` and
   `ghcr.io/dhruvsingh895/turfbook-web` (`latest` + short-SHA tags). The local
   production stack was then started from those GHCR images (no local build)
   and verified through a temporary Cloudflare Quick Tunnel HTTPS URL:
@@ -1030,10 +1086,83 @@ because the API port is not published.
   admin login returned an `HttpOnly; Secure; SameSite=Lax` cookie; `/auth/me`
   returned `ADMIN`; bad-Origin logout returned 403; logout returned 204;
   post-logout `/auth/me` returned 401; and `ops:check` returned `ok: true` with
-  all-zero signals. The tunnel is an ephemeral demo URL served from the local
-  PC, not a permanent host. Stage 9 still needs a hosted server/domain/TLS,
-  real Razorpay test keys + webhook, off-host backups, and production-volume
-  restore/load measurements.
+  all-zero signals. The tunnel was an ephemeral URL served from the local PC,
+  not a permanent host. On 2027-01-01 a public demo was deployed at
+  <https://turfbook-ycdr.onrender.com> on Render's free tier (details below);
+  real Razorpay test keys + webhook, a custom domain, off-host backups, and
+  production-volume restore/load measurements remain pending.
+
+### Render free-tier demo deployment (2027-01-01)
+
+- **Live URL:** <https://turfbook-ycdr.onrender.com>. Render shows project
+  `TurfBook` (environment `production`), free web service `turfbook`
+  (`srv-dcrm7cfb9u1s73b1nnr0`, Docker, Oregon, `healthCheckPath: /healthz`,
+  repo `dhruvsingh895/turfbook`, branch `main`), and free Postgres 17
+  `turfbook-db` (`dpg-dcrm6l2vcj2c73fo18sg-a`, database `turf_booking_8542`,
+  region oregon, expires `2027-01-31T08:27:00Z`). Existing Render services and
+  the workspace's existing free Key Value (`redis`) were left untouched.
+- **Single-container design (`deploy/render/`):** the workspace's one free Key
+  Value was already used and free Render services cannot reach outbound SMTP
+  ports 25/465/587, so `deploy/render/Dockerfile` builds API + web into one
+  `node:24-bookworm-slim` runtime with nginx, `redis-server`, and Mailpit
+  v1.35.1 (`mailpit` static Linux amd64 binary). `deploy/render/entrypoint.sh`
+  starts loopback-only Redis (`127.0.0.1:6379`, in-memory, 64 MB cap) and
+  Mailpit (`smtp 127.0.0.1:1025`, UI/readyz `127.0.0.1:8025`), runs
+  `node dist/scripts/migrate-cli.js` then `node dist/scripts/seed-admin.js`
+  (idempotent; migrations 0001–0003 applied on first boot), starts the API on
+  `127.0.0.1:3000` and waits for `/health/ready`, then renders
+  `deploy/render/nginx.conf.template` and starts nginx on `0.0.0.0:$PORT`
+  (Render default 10000) serving the Vite bundle, SPA fallback, `/healthz`, and
+  an `/api/` proxy to loopback. Any child exit tears the container down so
+  Render restarts it; SIGTERM triggers graceful shutdown. Helper logs go to
+  `/dev/null` because Render's platform probes loopback ports with HTTP and
+  made Mailpit/Redis log protocol errors several times a second.
+- **Render env vars:** `NODE_ENV=production`,
+  `APP_ORIGIN=https://turfbook-ycdr.onrender.com`, internal `DATABASE_URL`
+  (Render Postgres), `REDIS_URL=redis://127.0.0.1:6379/0`,
+  `TRUST_PROXY=true`, `LOG_LEVEL=info`, `PAYMENT_GATEWAY=razorpay` plus
+  placeholder `RAZORPAY_KEY_ID`/`RAZORPAY_KEY_SECRET`/`RAZORPAY_WEBHOOK_SECRET`,
+  `SMTP_HOST=127.0.0.1`, `SMTP_PORT=1025`, `SMTP_SECURE=false`,
+  `EMAIL_FROM=bookings@turf.local`, `ADMIN_EMAIL=admin@turf.local`, a random
+  28-character `ADMIN_PASSWORD`, and `ADMIN_FULL_NAME=TurfBook Admin`. Secrets
+  live only in Render env/temp local files and are not committed. The
+  entrypoint falls back to `RENDER_EXTERNAL_URL` when `APP_ORIGIN` is unset
+  (set `APP_ORIGIN` explicitly after attaching a custom domain). Render
+  Postgres external access was enabled (`ipAllowList: 0.0.0.0/0`) so local
+  `ops:check` can connect over TLS; the app uses the internal URL.
+- **Local verification before deploy:** `docker build -f deploy/render/Dockerfile
+  -t turfbook-render:local .` built a 109.6 MB image; running it against a
+  throwaway local Postgres DB produced `/healthz` 200 `ok`, `/` 200, `/login`
+  SPA fallback 200, `/api/v1/turfs` 200, admin login cookie
+  `HttpOnly; Secure; SameSite=Lax`, wrong-Origin login 403, malformed JSON 400,
+  deep route 200 HTML, missing asset 404, and three seeded demo turfs.
+- **Hosted verification (2027-01-01, observed):** deploy
+  `dep-dcrm7cnb9u1s73b1np80` on `a10a3fe` went live; a follow-up deploy
+  `dep-dcrm96nb9u1s73b1uhs0` on `bde4e65` went live after a manual API trigger
+  (`autoDeployTrigger: commit` is set on the service, but the follow-up push
+  did not auto-trigger during this setup; trigger deploys via the API/dashboard
+  or reconnect its GitHub integration). Through the public HTTPS URL:
+  `/healthz` 200 `ok` (server `cloudflare`), index 200 with title
+  `TurfBook — Book local sports turfs`, hashed JS/CSS assets 200 with
+  `max-age=31536000`, SPA fallback `/browse` and `/login` 200 HTML, missing
+  asset 404, `/api/v1/turfs` 200 with the three turfs, turf detail 200, and
+  bad-Origin login 403. Admin/owner/player logins returned 200 and
+  `Secure; HttpOnly; SameSite=Lax` cookies; `/auth/me` returned
+  ADMIN/OWNER/PLAYER; admin saw the approved owner application; owner listed
+  all three ACTIVE turfs. Headless Microsoft Edge opened the public site
+  (`Find sports turfs · TurfBook`, three turf cards) and logged in all three
+  roles through `/login` with session cookies `httpOnly: true, secure: true,
+  sameSite: Lax`. `npm run ops:check` against Render Postgres (external URL +
+  `sslmode=require`) exited `0` with `ok: true` and all signals zero. CI run
+  `53113501903` on `bde4e65` passed all four jobs including the new Render
+  image build in the docker job.
+- **Free-tier limitations:** the web service sleeps after about 15 minutes
+  idle (next request can take about a minute); free Postgres expires
+  `2027-01-31 08:27 UTC` with a 14-day upgrade grace before deletion;
+  placeholder Razorpay keys mean real Checkout/webhooks fail; email stays in
+  in-container Mailpit; container disk/Redis are ephemeral; no Render
+  backups/SSH/one-off jobs; no custom domain; no off-host backup schedule or
+  production-volume restore drill.
 
 ### CI/CD workflows
 
@@ -1044,9 +1173,10 @@ because the API port is not published.
   `--with-deps chromium`, typechecks, runs the 6 mobile tests with bundled
   Chromium against Postgres/Redis services, uploads `e2e/test-results` on
   failure); **docker** (copies `.env.production.example` to `.env.production`,
-  runs `docker compose config --quiet`, builds the API and web images).
-  `e2e/playwright.config.ts` now defaults to `msedge` only on Windows and
-  bundled Chromium elsewhere, overridable with `E2E_BROWSER_CHANNEL`.
+  runs `docker compose config --quiet`, builds the API and web images, and
+  builds the Render all-in-one image from `deploy/render/Dockerfile` without
+  pushing). `e2e/playwright.config.ts` now defaults to `msedge` only on Windows
+  and bundled Chromium elsewhere, overridable with `E2E_BROWSER_CHANNEL`.
 - `.github/workflows/publish.yml` (on `v*` tags or manual dispatch): logs in to
   GHCR with `GITHUB_TOKEN` (`packages: write`), lowercases the owner prefix,
   builds/pushes `ghcr.io/<owner>/turfbook-api` and `turfbook-web` with tag,
@@ -1072,11 +1202,15 @@ because the API port is not published.
   wait for the filtered and empty `/api/v1/turfs` responses. Local reruns passed
   the full E2E suite 6/6 (45.5s) and the player spec 3/3 with
   `--repeat-each=3`; CI run `53096281712` on `065aa67` passed all four jobs.
+  Render deployment commits `a10a3fe` (CI run `53113148718`) and `bde4e65`
+  (CI run `53113501903`) also passed all four jobs, including the Render image
+  build in the docker job.
 - **GHCR publish verified:** manual dispatch `53019783157` built and pushed
   `ghcr.io/dhruvsingh895/turfbook-api` and `ghcr.io/dhruvsingh895/turfbook-web`
   (`latest` + short-SHA tags); both were pulled anonymously and run locally
-  with Compose. A permanent cloud host/domain/TLS deployment has not been done
-  yet (hosting credentials pending).
+  with Compose. The Render demo deploys from source with its own
+  `deploy/render/Dockerfile`, not from GHCR; a permanent custom-domain/paid
+  host is still not configured.
 
 ### Stage 8 limitations (honest)
 
@@ -1086,14 +1220,16 @@ because the API port is not published.
 - RPO ≤ 24 h is a schedule target, not a guarantee; the local restore drill is
   ~1 s on a tiny DB and does not demonstrate a fresh-host RTO ≤ 1 h at
   production scale; the manual live-DB restore/cutover procedure was not run.
-- The local production stack used placeholder Razorpay test values and made no
-  gateway calls; real test-mode Checkout/webhooks still need user keys and a
-  public HTTPS tunnel. Mailpit is the bundled demo SMTP sink, not real email
-  delivery (set real SMTP vars to switch).
-- GitHub Actions CI, Linux Playwright/Chromium, and GHCR image publishing are
-  verified on GitHub; a permanent hosted deployment (own host/domain/TLS) is
-  not done yet — the live demo currently runs from the local Compose stack via
-  a temporary Cloudflare Quick Tunnel.
+- The local production stack and the Render free-tier demo used placeholder
+  Razorpay test values and made no successful gateway calls; real test-mode
+  Checkout/webhooks still need real Razorpay test keys + webhook secret and a
+  public HTTPS webhook URL. Mailpit is the bundled demo SMTP sink (in-container
+  on Render), not real email delivery (set real SMTP vars to switch).
+- GitHub Actions CI, Linux Playwright/Chromium, GHCR image publishing, and the
+  Render public HTTPS demo are verified. A permanent paid host with a custom
+  domain/TLS, durable database beyond the free 30-day Postgres expiry, and
+  off-host backups are not configured; the Render free web service sleeps after
+  ~15 min idle.
 - During local verification, one full Windows API test run launched in parallel
   with web/build checks crashed two Vitest worker forks; isolated reruns passed
   all 152 tests. CI runs API tests in their own job, and local sequential runs
@@ -1174,10 +1310,13 @@ because the API port is not published.
   route templates/user ids), encrypted backups and restore drill, the production
   Compose stack, and CI/publish workflows; see
   [How Stage 8 behaves](#how-stage-8-behaves-observability-backups-deployment-cicd).
-- **Not yet implemented (Stage 9):** a permanent hosted deployment and the
-  final demo README with live demo links (GitHub Actions CI and GHCR image
-  publishing are live; a temporary tunnel demo runs from the local Compose
-  stack). Stages 2–7
+- **Stage 9 partial:** a public demo is live at
+  <https://turfbook-ycdr.onrender.com> on Render's free tier, with seeded demo
+  accounts/turfs described under [Live demo](#live-demo-render-free-tier).
+  Still open for permanent hosting: a custom domain/paid durable host, durable
+  Postgres beyond the free 30-day expiry, real Razorpay test keys + public
+  webhook, off-host backups, and production-volume restore/load measurements.
+  Stages 2–7
   features (including owner stats, email delivery, waitlist UI, admin
   reconciliation screens, the Stage 6 accessibility/mobile pass, and Stage 7
   E2E/concurrency/load coverage) are implemented and described above;
@@ -1608,11 +1747,11 @@ npm run restore:drill
   all four jobs. The local production stack was then run from those GHCR images
   and verified publicly through a Cloudflare Quick Tunnel HTTPS URL with the
   checks listed above.
-- **Not exercised in Stage 8:** permanent cloud-hosted deployment with a custom
-  domain/TLS (the current live demo is an ephemeral Cloudflare Quick Tunnel from
-  the local Compose stack), real Razorpay test-mode Checkout/live webhooks (the
-  local production stack used placeholder values and made no gateway calls),
-  Alertmanager/alert notification delivery, manual live-database
+- **Not exercised in Stage 8/9:** permanent paid hosting with a custom
+  domain/TLS (the Render demo uses a free `onrender.com` URL and free expiring
+  Postgres), real Razorpay test-mode Checkout/live webhooks (the local
+  production stack and Render demo use placeholder values and made no gateway
+  calls), Alertmanager/alert notification delivery, manual live-database
   restore/cutover, and a fresh-host RTO ≤1 h drill at production data volume.
 
 ### Frontend, Stage 6 accessibility, and Stage 5 checks
@@ -1801,8 +1940,8 @@ not measured in Stage 4; they were measured in Stage 7 (see above).
   contract, outbox email topics, and the additive waitlist `turf` field.
 - [Operations runbook](docs/operations.md) — Stage 8 JSON logs/health,
   `/metrics` and `ops:check`, Prometheus rules, encrypted backups and restore
-  drill (measured results and RPO/RTO caveats), production Compose stack, and
-  CI/CD runbook.
+  drill (measured results and RPO/RTO caveats), production Compose stack,
+  Render free-tier demo operations/caveats, and CI/CD runbook.
 - [Decisions](docs/decisions.md) — ADRs: Razorpay choice, single reservations
   table with exclusion constraint, one-booking-one-slot, strict hold expiry,
   sessions, money/time, payment reliability, waitlist offers, outbox, audit log,
@@ -1822,7 +1961,8 @@ not measured in Stage 4; they were measured in Stage 7 (see above).
   overflow fix (ADR-018), and Stage 8 request logging/route labels, `/metrics`
   and SQL operational signals, Prometheus alert rules, AES-256-GCM streaming
   encrypted backups and restore drill, production Compose images/stack, Redis
-  reconstruction, and platform-aware CI/publish workflows (ADR-019).
+  reconstruction, and platform-aware CI/publish workflows (ADR-019), and the
+  Render free-tier single-container demo deployment and its limits (ADR-020).
 
 ## Core rules at a glance
 
@@ -1879,17 +2019,17 @@ not measured in Stage 4; they were measured in Stage 7 (see above).
 | 5 | Waitlist UI, email dispatch/reminders, owner earnings/occupancy dashboard, admin reconciliation UI | Done |
 | 6 | Mobile-friendly frontend polish and accessibility | Done |
 | 7 | Unit, integration, E2E, 100-request concurrency test, load tests before/after optimisation | Done |
-| 8 | CI/CD, logging, monitoring, backups, deployment | Done; GitHub CI green + GHCR images published; permanent host pending credentials |
-| 9 | README with live demo, limited-access demo logins, fake data, architecture diagram, measured results, decisions, limitations | Next |
+| 8 | CI/CD, logging, monitoring, backups, deployment | Done; GitHub CI green + GHCR images published; Render free-tier demo live |
+| 9 | README with live demo, limited-access demo logins, fake data, architecture diagram, measured results, decisions, limitations | Live on Render free tier; permanent paid host/domain, real Razorpay keys/webhook, and deployed-host measurements pending |
 
 Stage 7 load, concurrency, and performance measurements and the Stage 8
 backup/restore drill were run locally and are reported in
 [How Stage 7 behaves](#how-stage-7-behaves-e2e-concurrency-load) and
 [How Stage 8 behaves](#how-stage-8-behaves-observability-backups-deployment-cicd).
 The deployed-demo measurements required by Requirements §5.3, a permanent
-public HTTPS deployment on a cloud host, and the fresh-host restore drill still
-need to be taken on the Stage 9 hosted deployment (the current demo link is a
-temporary Cloudflare Quick Tunnel from the local Compose stack).
+paid public HTTPS deployment with a durable database, and the fresh-host
+restore drill still need to be taken (the current demo is a free Render web
+service with an expiring Postgres; see [Live demo](#live-demo-render-free-tier)).
 
 ## Payment gateway
 

@@ -1305,3 +1305,50 @@ suite 6/6 (45.5s) and the player spec 3/3 (`--repeat-each=3`); CI run
 keys + live webhook, off-host backups, and production-volume restore/load
 measurements remain pending for Stage 9; the tunnel is temporary and served from
 the dev PC.
+
+## ADR-020: Public demo on Render's free tier with a single-container image
+
+**Context.** Stage 9 asked for a public HTTPS demo anyone can use. Railway
+rejected creating a new project for the account, and the Render workspace
+already used its one free Key Value instance for another project. Render's free
+web service allows one Docker service, expires its free Postgres 30 days after
+creation (14-day upgrade grace, then deletion), sleeps after ~15 minutes idle,
+and blocks outbound SMTP on ports 25/465/587. Real Razorpay test keys were not
+provided for the hosted demo.
+
+**Decision.** Deploy one Render free Docker Web Service (`turfbook`,
+`srv-dcrm7cfb9u1s73b1nnr0`, region `oregon`, repo `dhruvsingh895/turfbook`
+branch `main`) at <https://turfbook-ycdr.onrender.com> with a Render free
+Postgres 17 (`turfbook-db`, `dpg-dcrm6l2vcj2c73fo18sg-a`, `turf_booking_8542`).
+`deploy/render/Dockerfile` combines the Node 24 API build, the Vite web bundle
+served by nginx on `$PORT`, loopback Redis (in-memory, 64 MB), and loopback
+Mailpit (capture only). `deploy/render/entrypoint.sh` starts the helpers, runs
+idempotent migrations and `seed-admin.js`, waits for the API `/health/ready`,
+then starts nginx; it derives `APP_ORIGIN` from `RENDER_EXTERNAL_URL` if unset,
+and any child exit stops the container so Render restarts it. Helper logs are
+discarded and Mailpit readiness is awaited because Render's platform probes
+loopback ports with HTTP and caused protocol-error log floods. Placeholder
+non-empty Razorpay values satisfy production config validation while no real
+payments are made. External Postgres access is allowlisted to `0.0.0.0/0` so
+local `ops:check` can connect over TLS with `sslmode=require`; the app uses the
+internal URL.
+
+**Alternatives rejected.** A separate Render Key Value service (workspace's
+free instance already used), external managed Redis (more credentials and
+network dependence for ephemeral rate-limit/queue state), an external SMTP
+provider (no credentials; outbound SMTP is blocked on free services anyway),
+and a paid host (user chose the free tier).
+
+**Consequences.** The site is publicly usable over HTTPS with seeded demo
+accounts and three turfs, and local + hosted verification passed (health, SPA
+assets/fallback, public API, three role logins with `HttpOnly; Secure;
+SameSite=Lax` cookies, wrong-Origin 403, and `ops:check` with `ok: true` and
+all signals zero). Honest limits: the web service sleeps after ~15 min idle
+(~1 min cold start); free Postgres expires `2027-01-31 08:27 UTC` (disposable
+demo data); container disk/Redis/Mailpit are ephemeral; email is captured, not
+delivered; paid checkout/webhooks fail with placeholder Razorpay keys; free
+tier has 0.1 CPU / 512 MB RAM and no backups/SSH/one-off jobs; `/metrics` is
+not public; no custom domain; the API-created service did not auto-deploy one
+follow-up push (`bde4e65`), so deploys may need a dashboard/API trigger or
+reconnecting the GitHub integration; deployed-host load measurements and a
+fresh-host restore drill remain unexecuted.

@@ -366,8 +366,9 @@ Committed under `.github/workflows/` and run on GitHub in
     `msedge` only on Windows; Linux/CI uses bundled Chromium (override with
     `E2E_BROWSER_CHANNEL`).
   - **docker:** copies `.env.production.example` to `.env.production`, runs
-    `docker compose config --quiet`, and builds the production API and web
-    images from Compose.
+    `docker compose config --quiet`, builds the production API and web images
+    from Compose, and builds the Render all-in-one image from
+    `deploy/render/Dockerfile` (build only, no push).
 - `publish.yml` — on `v*` tags or manual dispatch: logs in to GHCR with
   `GITHUB_TOKEN` (`packages: write`), computes a lowercase `ghcr.io/<owner>`
   prefix, builds/pushes `turfbook-api` and `turfbook-web` with tag, short SHA,
@@ -404,21 +405,108 @@ applied itself and makes the test wait for the filtered and empty
 and the player spec 3/3 with `--repeat-each=3`; CI run `53096281712` on
 `065aa67` passed all four jobs.
 
-**Not yet verified:** a permanent cloud-host/domain/TLS deployment. The current
-live demo uses the local Compose stack (started from the published GHCR images)
-behind a temporary Cloudflare Quick Tunnel; see section 6 for the permanent
-host checklist.
+**Render free-tier live demo (2027-01-01).** The Render deployment commits
+`a10a3fe` (CI run `53113148718`) and `bde4e65` (CI run `53113501903`) passed all
+four CI jobs, including the Render image build in the docker job. See section 6.
 
-## 6. Deployment checklist (for Stage 9 hosted demo)
+**Not yet verified:** a permanent paid host with a custom domain/TLS, a durable
+database beyond Render free Postgres's 30-day expiry, real Razorpay test-mode
+checkout/live webhooks, off-host backups, and production-volume restore/load
+measurements. The live demo is the Render free-tier service described in
+section 6; the local Compose stack was previously exposed only through a
+temporary Cloudflare Quick Tunnel.
+
+## 6. Render free-tier hosted demo
+
+**Live URL:** <https://turfbook-ycdr.onrender.com>
+
+- **Render resources:** project `TurfBook`, environment `production`; free web
+  service `turfbook` (`srv-dcrm7cfb9u1s73b1nnr0`, Docker runtime, region
+  `oregon`, health check `/healthz`, repo `dhruvsingh895/turfbook`, branch
+  `main`, auto-deploy trigger `commit`); free Postgres 17 `turfbook-db`
+  (`dpg-dcrm6l2vcj2c73fo18sg-a`, database `turf_booking_8542`, user `turf`,
+  created `2027-01-01T08:27:00Z`, expires `2027-01-31T08:27:00Z`). The
+  workspace's existing free Key Value (`redis`) and other Render services were
+  left untouched.
+- **Single-container image (`deploy/render/`):**
+  - `Dockerfile` builds the API (Node 24) and Vite web bundle into one
+    `node:24-bookworm-slim` runtime with nginx, `redis-server`, and Mailpit
+    `v1.35.1`, exposing Render's `$PORT` (default `10000`).
+  - `entrypoint.sh` starts loopback Redis (`127.0.0.1:6379`, in-memory, 64 MB
+    cap), loopback Mailpit (SMTP `127.0.0.1:1025`, web/readyz
+    `127.0.0.1:8025`), runs idempotent `migrate-cli.js` then `seed-admin.js`,
+    starts the API on `127.0.0.1:3000` and waits for `/health/ready`, renders
+    `nginx.conf.template`, and starts nginx on `0.0.0.0:$PORT`. Any child exit
+    stops the container so Render restarts it; helper logs go to `/dev/null`
+    because Render probes loopback ports with HTTP and previously caused
+    repeated Mailpit/Redis protocol-error logs.
+  - `nginx.conf.template` serves the Vite bundle with SPA fallback, long-lived
+    cache headers for hashed assets, `/healthz`, and proxies `/api/` to
+    loopback:3000. The API port and `/metrics` are not publicly exposed.
+  - If `APP_ORIGIN` is unset, the entrypoint derives it from Render's
+    `RENDER_EXTERNAL_URL`; set `APP_ORIGIN` explicitly after attaching a custom
+    domain.
+- **Render env:** `NODE_ENV=production`,
+  `APP_ORIGIN=https://turfbook-ycdr.onrender.com`, internal `DATABASE_URL`,
+  `REDIS_URL=redis://127.0.0.1:6379/0`, `TRUST_PROXY=true`, `LOG_LEVEL=info`,
+  `PAYMENT_GATEWAY=razorpay` with non-empty placeholder
+  `RAZORPAY_KEY_ID`/`RAZORPAY_KEY_SECRET`/`RAZORPAY_WEBHOOK_SECRET`,
+  `SMTP_HOST=127.0.0.1`, `SMTP_PORT=1025`, `SMTP_SECURE=false`,
+  `EMAIL_FROM=bookings@turf.local`, `ADMIN_EMAIL=admin@turf.local`, a random
+  28-character `ADMIN_PASSWORD`, and `ADMIN_FULL_NAME=TurfBook Admin`. Secrets
+  are only in Render env and local temp files, never committed.
+- **Deploying updates:** push to `main`; if Render does not auto-deploy, trigger
+  it from the dashboard or via the Render API:
+  `POST https://api.render.com/v1/services/srv-dcrm7cfb9u1s73b1nnr0/deploys`
+  with a Render API key. The first follow-up push (`bde4e65`) did not
+  auto-detect within ~50 s and was deployed via the API; `autoDeployTrigger:
+  commit` is set on the service, so reconnecting the GitHub integration in the
+  dashboard is the durable fix if auto-deploy stays silent. Migrations and the
+  admin seed run on every boot and preserve existing Postgres data.
+- **Local pre-deploy verification:** `docker build -f deploy/render/Dockerfile
+  -t turfbook-render:local .` built a ~110 MB image; against a local throwaway
+  Postgres DB `/healthz` 200 `ok`, `/` 200, `/login` SPA 200, `/api/v1/turfs`
+  200, admin login cookie `HttpOnly; Secure; SameSite=Lax`, wrong-Origin login
+  403, malformed JSON 400, deep route 200, missing asset 404, and the three
+  seeded demo turfs all worked.
+- **Hosted verification (2027-01-01, observed):** deploys
+  `dep-dcrm7cnb9u1s73b1np80` (`a10a3fe`) and `dep-dcrm96nb9u1s73b1uhs0`
+  (`bde4e65`) went live. Through the public URL: `/healthz` 200 `ok` (server
+  `cloudflare`); index 200 with title `TurfBook — Book local sports turfs`;
+  hashed JS/CSS assets 200 (`max-age=31536000`); SPA `/browse` and `/login`
+  200 HTML; missing asset 404; `/api/v1/turfs` 200 with 3 turfs and detail 200;
+  unauthenticated `/api/v1/auth/me` 401; wrong-Origin login 403. Admin, owner,
+  and player logins all returned 200 with `HttpOnly; Secure; SameSite=Lax`
+  cookies and `/auth/me` returned `ADMIN`/`OWNER`/`PLAYER`; admin listed the
+  approved owner application; owner listed 3 ACTIVE turfs. Headless Edge opened
+  the public site (3 cards) and logged in all three roles through `/login`.
+  `npm run ops:check` over Render's external Postgres URL (TLS `sslmode=require`;
+  `ipAllowList` set to `0.0.0.0/0` for external tooling) exited 0 with
+  `ok: true` and all signals zero.
+- **Demo data:** owner `demo.owner@turfbook.local` and player
+  `demo.player@turfbook.local` (password `TurfbookDemo!2026`), admin
+  `admin@turf.local` (password in Render env, not committed); turfs PlayZone
+  Arena (Pune), SmashPoint Badminton Club (Bengaluru), Hoops & Turf Sports Park
+  (Mumbai), all ACTIVE.
+- **Free-tier caveats:** 0.1 CPU / 512 MB RAM web service; sleeps after ~15 min
+  idle (next request can take ~1 minute); 1 GB Postgres with no backups, expires
+  `2027-01-31 08:27 UTC` with a 14-day upgrade grace before deletion; ephemeral
+  container filesystem and in-memory Redis; outbound SMTP 25/465/587 blocked,
+  so Mailpit captures mail that is never delivered; placeholder Razorpay keys
+  mean paid checkout/webhook calls fail; `/metrics` is not exposed publicly;
+  no custom domain or SSH/one-off jobs.
+
+### Permanent-host deployment checklist (still open)
 
 1. Push the repository to GitHub and confirm CI passes (done: public repo at
    `dhruvsingh895/turfbook`, CI green, GHCR images published).
-2. Provision a Docker host (or VM) with a domain and HTTPS termination in front
-   of `web:8080`.
+2. Provision a durable Docker host (or VM) with a custom domain and HTTPS
+   termination in front of `web:8080`, or upgrade Render to a paid always-on
+   service + non-expiring Postgres with a custom domain.
 3. Create `.env.production` from `.env.production.example` with strong secrets,
-   the public HTTPS `APP_ORIGIN`, Razorpay test keys + webhook URL/secret,
-   SMTP provider or Mailpit, admin seed credentials, and a 32-byte
-   `BACKUP_ENCRYPTION_KEY` whose copy is stored off-host.
+   the public HTTPS `APP_ORIGIN`, real Razorpay test keys + webhook URL/secret,
+   real SMTP provider (or Mailpit for demo), admin seed credentials, and a
+   32-byte `BACKUP_ENCRYPTION_KEY` whose copy is stored off-host.
 4. Pull the GHCR images (or build on the host) and start with the monitoring
    profile.
 5. Seed the admin once, verify `/health/ready` internally and the public
