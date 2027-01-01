@@ -1404,3 +1404,20 @@ would fail under the demo gateway). Tests cover production config validation,
 demo order creation/idempotency, confirm ownership/validation/disablement, late
 capture + refund settlement, cancellation refund settlement, and reconciliation
 provider/zero issues without needing external keys.
+
+**Live verification (2027-01-01).** CI run `53117601617` on `ce55672` passed all
+four jobs, including API 21 files / 162 tests, web typecheck/build, E2E 6/6, and
+Docker builds. Render deploys `dep-dcrmsoajnfac739cmin0` and final
+`dep-dcrmvbnlk1mc73ajtddg` on `ce55672` went live with `PAYMENT_GATEWAY=demo`;
+the final deploy also removed the three placeholder Razorpay env variables.
+Against <https://turfbook-ycdr.onrender.com>: `/healthz` 200 `ok`; a player hold
+returned repeated `order_demo_<paymentId>` orders with `provider: "demo"`,
+`simulated: true`, and empty `razorpayKeyId`; repeated demo confirm returned
+`CONFIRMED`/`PAID`; cancellation produced a `PENDING` refund the worker settled
+as `SUCCEEDED`; the DB ledger showed `payments.provider = 'demo'`,
+`pay_demo_<paymentId>`, and `rfnd_demo_<refundId>`; an admin reconciliation run
+recorded provider `demo`, status `COMPLETED`, 0 issues and 0 open issues; and
+headless mobile Edge displayed the simulated payment panel ("No real money will
+be charged.") and success message ("Simulated payment complete — your booking
+is confirmed. No real money was charged."). All verification bookings were
+cancelled, with confirmed ones refunded through the demo gateway.

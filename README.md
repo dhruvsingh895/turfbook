@@ -34,6 +34,14 @@ or UPI details, no real money), cancellations with simulated refunds, waitlist
 admin console screens including reconciliation. The three demo accounts above
 are seeded through the real API.
 
+**Verified simulated payment flow (2027-01-01):** on the live Render site a
+player hold produced a `provider: "demo"` / `simulated: true` order
+`order_demo_<paymentId>`; the labelled simulated payment panel confirmed it to
+`CONFIRMED`/`PAID` (idempotent replay); cancellation created a refund that the
+background worker settled as `SUCCEEDED` with stored `rfnd_demo_<refundId>`; and
+an admin reconciliation run recorded provider `demo` with 0 issues. No real
+money moved.
+
 **Honest free-tier limits (read before sharing widely):**
 
 - **Sleep:** Render's free web service spins down after about 15 minutes without
@@ -58,10 +66,10 @@ are seeded through the real API.
   rate-limit counters and queued BullMQ retries recover from Postgres or reset.
 - **Free tier resources:** 0.1 CPU / 512 MB RAM for the web service, 1 GB for
   Postgres, no SSH/one-off jobs, no backups, no permanent custom domain.
-- **Deploys:** the service is linked to `main` in this repository. The
-  API-created service did not auto-deploy a follow-up push during setup, so
-  trigger deploys through the Render dashboard/API (or reconnect its GitHub
-  integration) after pushing.
+- **Deploys:** the service is linked to `main` in this repository, but the
+  API-created service did not auto-deploy follow-up pushes during setup
+  (including `ce55672`), so trigger deploys through the Render dashboard/API
+  (or reconnect its GitHub integration) after pushing.
 
 ## Stack
 
@@ -1187,7 +1195,30 @@ because the API port is not published.
   sameSite: Lax`. `npm run ops:check` against Render Postgres (external URL +
   `sslmode=require`) exited `0` with `ok: true` and all signals zero. CI run
   `53113501903` on `bde4e65` passed all four jobs including the new Render
-  image build in the docker job.
+  image build in the docker job. Later deploys `dep-dcrmsoajnfac739cmin0` and
+  final `dep-dcrmvbnlk1mc73ajtddg` on `ce55672` went live with
+  `PAYMENT_GATEWAY=demo`; the final deploy also removed the placeholder
+  Razorpay variables from Render env. CI run `53117601617` on `ce55672` passed
+  all four jobs (API 21 files / 162 tests, web typecheck/build, E2E 6/6,
+  Docker builds including the Render image).
+- **Simulated demo payment verification (2027-01-01, observed on final deploy
+  `dep-dcrmvbnlk1mc73ajtddg`):** `/healthz` 200 `ok`; player login returned a
+  `turf_session` cookie with `HttpOnly; Secure; SameSite=Lax`; a held booking
+  returned the same `order_demo_<paymentId>` on repeated payment-order calls
+  with `provider: "demo"`, `simulated: true`, `razorpayKeyId: ""`; repeated
+  `POST /payments/demo/confirm` returned `CONFIRMED`/`PAID`; cancellation
+  returned `CANCELLED` with a `PENDING` refund that the background worker
+  settled as `SUCCEEDED`; the Postgres ledger showed `payments.provider =
+  'demo'`, `pay_demo_<paymentId>`, and `rfnd_demo_<refundId>`; an admin
+  reconciliation run recorded provider `demo`, status `COMPLETED`, 0 issues,
+  and 0 open issues. Headless mobile Edge opened a held booking, clicked
+  **Pay ₹900 securely**, saw the `DEMO MODE · SIMULATED PAYMENT` panel ("No
+  real money will be charged.", "No card, UPI, or bank details are needed."),
+  clicked **Simulate successful payment**, and saw "Simulated payment
+  complete — your booking is confirmed. No real money was charged." The
+  deployed bundle `/assets/index-C_gHT10m.js` included the demo strings. All
+  verification bookings were cancelled (confirmed ones refunded via the demo
+  gateway).
 - **Free-tier limitations:** the web service sleeps after about 15 minutes
   idle (next request can take about a minute); free Postgres expires
   `2027-01-31 08:27 UTC` with a 14-day upgrade grace before deletion;

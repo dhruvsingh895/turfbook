@@ -410,12 +410,15 @@ and the player spec 3/3 with `--repeat-each=3`; CI run `53096281712` on
 `065aa67` passed all four jobs.
 
 **Render free-tier live demo (2027-01-01).** The Render deployment commits
-`a10a3fe` (CI run `53113148718`) and `bde4e65` (CI run `53113501903`) passed all
-four CI jobs, including the Render image build in the docker job. See section 6.
+`a10a3fe` (CI run `53113148718`), `bde4e65` (CI run `53113501903`), and
+`ce55672` (CI run `53117601617`, API 21 files / 162 tests, web build, E2E 6/6,
+Docker builds) passed all four CI jobs, including the Render image build in the
+docker job. See section 6.
 
 **Not yet verified:** a permanent paid host with a custom domain/TLS, a durable
 database beyond Render free Postgres's 30-day expiry, real Razorpay test-mode
-checkout/live webhooks, off-host backups, and production-volume restore/load
+checkout/live webhooks (the public demo uses the simulated demo gateway
+verified live instead), off-host backups, and production-volume restore/load
 measurements. The live demo is the Render free-tier service described in
 section 6; the local Compose stack was previously exposed only through a
 temporary Cloudflare Quick Tunnel.
@@ -457,7 +460,9 @@ temporary Cloudflare Quick Tunnel.
   keys required), `SMTP_HOST=127.0.0.1`, `SMTP_PORT=1025`, `SMTP_SECURE=false`,
   `EMAIL_FROM=bookings@turf.local`, `ADMIN_EMAIL=admin@turf.local`, a random
   28-character `ADMIN_PASSWORD`, and `ADMIN_FULL_NAME=TurfBook Admin`. Secrets
-  are only in Render env and local temp files, never committed.
+  are only in Render env and local temp files, never committed; the three
+  placeholder Razorpay variables were removed once demo mode was enabled,
+  leaving 14 env variables.
 - **Payment mode on Render:** `PAYMENT_GATEWAY=demo` uses the database-backed
   simulated gateway (`order_demo_<paymentId>`, `pay_demo_<paymentId>`,
   `rfnd_demo_<refundId>`); no card/UPI details are collected, no external
@@ -470,8 +475,8 @@ temporary Cloudflare Quick Tunnel.
 - **Deploying updates:** push to `main`; if Render does not auto-deploy, trigger
   it from the dashboard or via the Render API:
   `POST https://api.render.com/v1/services/srv-dcrm7cfb9u1s73b1nnr0/deploys`
-  with a Render API key. The first follow-up push (`bde4e65`) did not
-  auto-detect within ~50 s and was deployed via the API; `autoDeployTrigger:
+  with a Render API key. Follow-up pushes (`bde4e65`, `0a5d8da`, `ce55672`) did
+  not auto-deploy during setup and were deployed via the API; `autoDeployTrigger:
   commit` is set on the service, so reconnecting the GitHub integration in the
   dashboard is the durable fix if auto-deploy stays silent. Migrations and the
   admin seed run on every boot and preserve existing Postgres data.
@@ -494,7 +499,24 @@ temporary Cloudflare Quick Tunnel.
   the public site (3 cards) and logged in all three roles through `/login`.
   `npm run ops:check` over Render's external Postgres URL (TLS `sslmode=require`;
   `ipAllowList` set to `0.0.0.0/0` for external tooling) exited 0 with
-  `ok: true` and all signals zero.
+  `ok: true` and all signals zero. Later deploys `dep-dcrmsoajnfac739cmin0` and
+  final `dep-dcrmvbnlk1mc73ajtddg` on `ce55672` went live with
+  `PAYMENT_GATEWAY=demo`; the final deploy also removed the placeholder
+  Razorpay variables. CI run `53117601617` on `ce55672` passed all four jobs.
+- **Simulated demo payment verification (2027-01-01, final deploy
+  `dep-dcrmvbnlk1mc73ajtddg`):** `/healthz` 200 `ok`; player login cookie
+  `HttpOnly; Secure; SameSite=Lax`; held booking -> repeated payment-order calls
+  returned the same `order_demo_<paymentId>` with `provider: "demo"`,
+  `simulated: true`, empty `razorpayKeyId`; repeated demo confirm returned
+  `CONFIRMED`/`PAID`; cancel returned `CANCELLED` with a `PENDING` refund that
+  the worker settled as `SUCCEEDED`; DB ledger showed `payments.provider =
+  'demo'`, `pay_demo_<paymentId>`, and `rfnd_demo_<refundId>`; headless mobile
+  Edge showed the `DEMO MODE · SIMULATED PAYMENT` panel ("No real money will be
+  charged.") and, after clicking **Simulate successful payment**, "Simulated
+  payment complete — your booking is confirmed. No real money was charged.";
+  admin reconciliation returned provider `demo`, status `COMPLETED`, 0 issues,
+  and 0 open issues. All verification bookings were cancelled (confirmed ones
+  refunded through the demo gateway).
 - **Demo data:** owner `demo.owner@turfbook.local` and player
   `demo.player@turfbook.local` (password `TurfbookDemo!2026`), admin
   `admin@turf.local` (password in Render env, not committed); turfs PlayZone

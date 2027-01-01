@@ -1293,9 +1293,10 @@ and retry a failed refund). All require `ADMIN` and share the admin rate limit
   `PAYMENT_STATUS_MISMATCH`, `MISSING_LOCAL_REFUND`, `REFUND_STATUS_MISMATCH`,
   `STALE_PENDING`, `AMOUNT_MISMATCH`, `REFUND_FAILED`; an open issue is unique
   per `(type, providerRef)`.
-- **`POST /admin/reconciliation/runs`** — creates a `RUNNING` run for provider
-  `razorpay` over a rolling window (`RECONCILIATION_WINDOW_HOURS`, default 24h)
-  plus all non-terminal local records. No request body is required. Returns
+- **`POST /admin/reconciliation/runs`** — creates a `RUNNING` run for the
+  active gateway's provider (`razorpay` or `demo`) over a rolling window
+  (`RECONCILIATION_WINDOW_HOURS`, default 24h) plus all non-terminal local
+  records. No request body is required. Returns
   `202 { "data": { "runId": "…", "status": "RUNNING" } }`. The run is executed
   asynchronously by the background reconciliation poller (database polling with
   an advisory lock; BullMQ is used only for the email queue); the `POST` does
