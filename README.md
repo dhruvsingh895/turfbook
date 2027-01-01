@@ -1,11 +1,16 @@
 # TurfBook — sports turf booking system
 
+[![CI](https://github.com/dhruvsingh895/turfbook/actions/workflows/ci.yml/badge.svg)](https://github.com/dhruvsingh895/turfbook/actions/workflows/ci.yml)
+[![Publish container images](https://github.com/dhruvsingh895/turfbook/actions/workflows/publish.yml/badge.svg)](https://github.com/dhruvsingh895/turfbook/actions/workflows/publish.yml)
+
+Repository: [github.com/dhruvsingh895/turfbook](https://github.com/dhruvsingh895/turfbook)
+
 A portfolio project building a real-world booking platform for local sports
 turfs: players find and book slots, pay in test mode, cancel, and join waitlists;
 owners manage turfs, schedules, peak pricing, and blocked dates and see earnings
 and occupancy; admins approve owners and review an audit log.
 
-> **Status: Stage 8 implemented and verified locally — observability, encrypted backups, production Compose stack, and CI/CD workflows; hosted deployment and the final demo README are Stage 9.** The API (`api/`) handles player signup/login with server-side sessions, owner applications and admin approval, owner turf management (schedules, peak pricing, blocked dates), public search and availability, booking holds protected by a PostgreSQL exclusion constraint and idempotency keys, Razorpay test-mode payment orders and checkout verification, signature-verified webhooks, player/owner cancellations with full refunds, FIFO waitlist offers, background refund/expiry/reconciliation workers, transactional email delivery through the outbox + BullMQ + SMTP worker, and owner earnings/occupancy stats. The React app (`web/`) adds signup/login, owner application and approval screens, turf search, availability, hold creation and waitlist joining, the player waitlist page with server-clock offer countdowns, bookings with a server-clock hold countdown and Razorpay Checkout wiring, cancellations, an owner studio (details, hours, peak prices, blocked dates, bookings, earnings & occupancy), and an admin console (approvals, reconciliation issues/runs/retry, audit log). Local email is captured by Mailpit. Stage 7 adds a committed mobile-viewport Playwright E2E suite (`e2e/`) for player, owner, and admin journeys against an isolated `_e2e` database and Redis DB 2, a 100-player same-slot booking race and waitlist concurrency tests, and a reproducible load harness (`npm run load:test`) with before/after measurements (availability p95 1122.9 ms -> 118.8 ms, booking hold p95 310.2 ms -> 148.1 ms, list/detail p95 100.2/104.8 ms -> 67.7/61.1 ms). Stage 8 adds JSON request logs with route templates and user ids, `/metrics` plus `npm run ops:check` operational signals, Prometheus alert rules, AES-256-GCM encrypted Postgres backups with a documented restore drill, a production Compose stack (`docker-compose.prod.yml`) with API/web images, and GitHub Actions CI/publish workflows. The workflows and hosted deployment have not yet run on GitHub (no commit/remote or hosting credentials yet); the production stack was verified locally, and the live demo and final README arrive in Stage 9. All payments are Razorpay **test mode** only; no real money moves. API, concurrency, load, and E2E checks use the fake gateway with signed simulated captures/webhooks and a mocked Razorpay Checkout script (the real `/payments/razorpay/verify` path still runs); real test-mode checkout and live webhook delivery still need test keys in `.env` and a public HTTPS tunnel.
+> **Status: Stage 8 implemented; GitHub CI is green and API/web images are published to GHCR — observability, encrypted backups, production Compose stack, and CI/CD workflows; a permanent hosted deployment and the final demo README are Stage 9.** The API (`api/`) handles player signup/login with server-side sessions, owner applications and admin approval, owner turf management (schedules, peak pricing, blocked dates), public search and availability, booking holds protected by a PostgreSQL exclusion constraint and idempotency keys, Razorpay test-mode payment orders and checkout verification, signature-verified webhooks, player/owner cancellations with full refunds, FIFO waitlist offers, background refund/expiry/reconciliation workers, transactional email delivery through the outbox + BullMQ + SMTP worker, and owner earnings/occupancy stats. The React app (`web/`) adds signup/login, owner application and approval screens, turf search, availability, hold creation and waitlist joining, the player waitlist page with server-clock offer countdowns, bookings with a server-clock hold countdown and Razorpay Checkout wiring, cancellations, an owner studio (details, hours, peak prices, blocked dates, bookings, earnings & occupancy), and an admin console (approvals, reconciliation issues/runs/retry, audit log). Local email is captured by Mailpit. Stage 7 adds a committed mobile-viewport Playwright E2E suite (`e2e/`) for player, owner, and admin journeys against an isolated `_e2e` database and Redis DB 2, a 100-player same-slot booking race and waitlist concurrency tests, and a reproducible load harness (`npm run load:test`) with before/after measurements (availability p95 1122.9 ms -> 118.8 ms, booking hold p95 310.2 ms -> 148.1 ms, list/detail p95 100.2/104.8 ms -> 67.7/61.1 ms). Stage 8 adds JSON request logs with route templates and user ids, `/metrics` plus `npm run ops:check` operational signals, Prometheus alert rules, AES-256-GCM encrypted Postgres backups with a documented restore drill, a production Compose stack (`docker-compose.prod.yml`) with API/web images, and GitHub Actions CI/publish workflows. The repository is published at [github.com/dhruvsingh895/turfbook](https://github.com/dhruvsingh895/turfbook): CI is green on GitHub (API tests, web build, Linux Chromium E2E, Docker Compose builds) and the publish workflow has pushed the API and web images to GHCR (`ghcr.io/dhruvsingh895/turfbook-api`, `ghcr.io/dhruvsingh895/turfbook-web`). A permanent hosted URL still needs hosting credentials; the production stack has been verified locally and from the published GHCR images, and the permanent live demo/final README remain Stage 9. All payments are Razorpay **test mode** only; no real money moves. API, concurrency, load, and E2E checks use the fake gateway with signed simulated captures/webhooks and a mocked Razorpay Checkout script (the real `/payments/razorpay/verify` path still runs); real test-mode checkout and live webhook delivery still need test keys in `.env` and a public HTTPS tunnel.
 
 ## Stack
 
@@ -19,7 +24,7 @@ and occupancy; admins approve owners and review an audit log.
 | Email | Transactional outbox written in domain transactions → BullMQ dispatcher/worker → SMTP (nodemailer); Mailpit locally |
 | Observability | JSON request logs (request id, user id when authenticated, route template, status, duration); `/health/live`, `/health/ready`; Prometheus `/metrics` + DB-backed operational signals; `npm run ops:check`; optional Prometheus profile with 10 alert rules |
 | Backups | Daily streaming `pg_dump` encrypted with AES-256-GCM + SHA-256 manifest, retention, and a scratch-database restore drill (`npm run backup:db`, `npm run restore:drill`) |
-| Production / CI | `docker-compose.prod.yml` (API image, nginx web gateway, Postgres, Redis, backup loop, Mailpit, optional Prometheus); GitHub Actions `ci.yml` and GHCR `publish.yml` (not yet run on GitHub) |
+| Production / CI | `docker-compose.prod.yml` (API image, nginx web gateway, Postgres, Redis, backup loop, Mailpit, optional Prometheus); GitHub Actions `ci.yml` (green on GitHub) and GHCR `publish.yml` (API/web images published) |
 | Local infrastructure | Dev Compose stack (`docker-compose.yml`: Postgres 17 on 5434, Redis 7 on 6379, Mailpit on 1025/8025) |
 | Tests | Vitest unit + integration against real Postgres/Redis (19 files, 152 tests, including the 100-request same-slot race, waitlist concurrency, observability, and backup crypto); committed Playwright mobile E2E (`e2e/`, 6 tests; Edge on Windows, bundled Chromium on Linux/CI); reproducible load harness (`npm run load:test`) |
 
@@ -420,9 +425,12 @@ How it behaves:
   low-cardinality route template and user id; `/metrics` exposes process/HTTP
   metrics plus database-backed operational gauges; Prometheus alert rules,
   encrypted backups/restore drill, a production Compose stack, and CI/publish
-  workflows are in the repo. Hosted deployment and the final demo README are
-  Stage 9. Manual screen-reader, real-device, and real Razorpay test-mode
-  checkout testing have also not been done yet (see Stage 6/7 limitations).
+  workflows are in the repo, CI is green on GitHub, and GHCR images are
+  published. A permanent hosted deployment and the final demo README are
+  Stage 9 (hosting credentials pending); the local Compose stack was also
+  verified from the published GHCR images. Manual screen-reader, real-device,
+  and real Razorpay test-mode checkout testing have also not been done yet
+  (see Stage 6/7 limitations).
 
 ## How Stage 4 behaves
 
@@ -1008,10 +1016,22 @@ because the API port is not published.
   returned `200 text/plain; version=0.0.4`, route-normalized counters,
   `turfbook_db_up 1`, and zero-valued gauges. `.env.production`, the stack, and
   volumes were removed after verification.
-- **Not deployed publicly:** there is no git commit/remote or hosting account,
-  so no public URL exists yet; Stage 9 must push, run CI, provision the host,
-  terminate TLS, configure real Razorpay test keys/webhook, copy backups
-  off-host, and re-run the restore/load measurements.
+- **Published to GitHub; no permanent public host yet:** the source is at
+  <https://github.com/dhruvsingh895/turfbook>. CI run `53019542695` passed all
+  four jobs on GitHub-hosted Ubuntu (API 152 tests, web typecheck/build,
+  Linux bundled-Chromium E2E 6/6, Docker Compose config/build), and publish run
+  `53019783157` pushed `ghcr.io/dhruvsingh895/turfbook-api` and
+  `ghcr.io/dhruvsingh895/turfbook-web` (`latest` + short-SHA tags). The local
+  production stack was then started from those GHCR images (no local build)
+  and verified through a temporary Cloudflare Quick Tunnel HTTPS URL:
+  `/healthz`, `/`, `/api/v1/turfs`, and the SPA fallback all returned 200;
+  admin login returned an `HttpOnly; Secure; SameSite=Lax` cookie; `/auth/me`
+  returned `ADMIN`; bad-Origin logout returned 403; logout returned 204;
+  post-logout `/auth/me` returned 401; and `ops:check` returned `ok: true` with
+  all-zero signals. The tunnel is an ephemeral demo URL served from the local
+  PC, not a permanent host. Stage 9 still needs a hosted server/domain/TLS,
+  real Razorpay test keys + webhook, off-host backups, and production-volume
+  restore/load measurements.
 
 ### CI/CD workflows
 
@@ -1031,10 +1051,21 @@ because the API port is not published.
   short SHA, and `latest` (default branch) tags via `docker/metadata-action`
   and `docker/build-push-action`. Hosts can then set `API_IMAGE` / `WEB_IMAGE`
   to those tags and pull instead of building.
-- **Not executed on GitHub yet:** both workflow files were reviewed and the
-  equivalent local checks ran on Windows, but Actions jobs, Linux bundled
-  Chromium, GHCR push, and hosted deployment are unverified until the repo is
-  pushed to GitHub.
+- **Verified on GitHub (2026-12-31):** CI run `53019542695` on `16efc98`
+  passed the API, web, Linux Chromium E2E, and Docker jobs. The first Linux
+  runs surfaced two issues that Windows Edge had masked: the admin application
+  card grid track overflowed by 2 px under Linux fallback fonts (fixed with
+  `grid-template-columns: minmax(0, 1fr)`, `min-width: 0`, a non-shrinking
+  badge, and wrapping applicant text in `.admin-card-head`), and the admin E2E
+  asserted a transient "reconciliation waiting" line that the immediate status
+  poll could replace (the test now waits for the `202` create response and the
+  stable `RUNNING` summary before processing the run). Local reruns after both
+  fixes passed the admin spec 3/3 (repeated) and the full E2E suite 6/6 (48.9s).
+- **GHCR publish verified:** manual dispatch `53019783157` built and pushed
+  `ghcr.io/dhruvsingh895/turfbook-api` and `ghcr.io/dhruvsingh895/turfbook-web`
+  (`latest` + short-SHA tags); both were pulled anonymously and run locally
+  with Compose. A permanent cloud host/domain/TLS deployment has not been done
+  yet (hosting credentials pending).
 
 ### Stage 8 limitations (honest)
 
@@ -1048,7 +1079,10 @@ because the API port is not published.
   gateway calls; real test-mode Checkout/webhooks still need user keys and a
   public HTTPS tunnel. Mailpit is the bundled demo SMTP sink, not real email
   delivery (set real SMTP vars to switch).
-- GitHub Actions/GHCR/Linux Playwright/hosted deployment are not yet run.
+- GitHub Actions CI, Linux Playwright/Chromium, and GHCR image publishing are
+  verified on GitHub; a permanent hosted deployment (own host/domain/TLS) is
+  not done yet — the live demo currently runs from the local Compose stack via
+  a temporary Cloudflare Quick Tunnel.
 - During local verification, one full Windows API test run launched in parallel
   with web/build checks crashed two Vitest worker forks; isolated reruns passed
   all 152 tests. CI runs API tests in their own job, and local sequential runs
@@ -1129,8 +1163,10 @@ because the API port is not published.
   route templates/user ids), encrypted backups and restore drill, the production
   Compose stack, and CI/publish workflows; see
   [How Stage 8 behaves](#how-stage-8-behaves-observability-backups-deployment-cicd).
-- **Not yet implemented (Stage 9):** hosted deployment, CI execution on GitHub,
-  and the final demo README with live demo links. Stages 2–7
+- **Not yet implemented (Stage 9):** a permanent hosted deployment and the
+  final demo README with live demo links (GitHub Actions CI and GHCR image
+  publishing are live; a temporary tunnel demo runs from the local Compose
+  stack). Stages 2–7
   features (including owner stats, email delivery, waitlist UI, admin
   reconciliation screens, the Stage 6 accessibility/mobile pass, and Stage 7
   E2E/concurrency/load coverage) are implemented and described above;
@@ -1542,12 +1578,24 @@ npm run restore:drill
 - **Prometheus:** `promtool check config` passed (1 rule file, 10 rules);
   Prometheus reported target `turfbook-api` `up` scraping
   `http://api:3000/metrics`, 10 loaded alert rules, and `turfbook_db_up 1`.
-- **Not exercised in Stage 8:** GitHub Actions jobs and GHCR publish, Linux
-  bundled-Chromium E2E, hosted public deployment/HTTPS, real Razorpay test-mode
-  Checkout/live webhooks (the local production stack used placeholder values and
-  made no gateway calls), Alertmanager/alert notification delivery, manual
-  live-database restore/cutover, and a fresh-host RTO ≤1 h drill at production
-  data volume.
+- **Follow-up on GitHub CI (2026-12-31):** pushed to
+  <https://github.com/dhruvsingh895/turfbook>. The first Linux Chromium run
+  failed the admin applications mobile check (`docScrollWidth 392` vs allowed
+  `391`) and the next run exposed a transient-state race in the admin
+  reconciliation E2E test. Both were fixed (admin card CSS containment/wrapping
+  and waiting for the `202` create response plus the stable `RUNNING` summary).
+  Local reruns after the fixes: admin spec 3/3 with `--repeat-each=3`, full E2E
+  6 passed (48.9s), web build clean (CSS 38.60 kB / 8.88 kB gzip, JS unchanged).
+  GitHub CI run `53019542695` on `16efc98` passed all four jobs; publish run
+  `53019783157` pushed both GHCR images. The local production stack was then
+  run from those GHCR images and verified publicly through a Cloudflare Quick
+  Tunnel HTTPS URL with the checks listed above.
+- **Not exercised in Stage 8:** permanent cloud-hosted deployment with a custom
+  domain/TLS (the current live demo is an ephemeral Cloudflare Quick Tunnel from
+  the local Compose stack), real Razorpay test-mode Checkout/live webhooks (the
+  local production stack used placeholder values and made no gateway calls),
+  Alertmanager/alert notification delivery, manual live-database
+  restore/cutover, and a fresh-host RTO ≤1 h drill at production data volume.
 
 ### Frontend, Stage 6 accessibility, and Stage 5 checks
 
@@ -1813,16 +1861,17 @@ not measured in Stage 4; they were measured in Stage 7 (see above).
 | 5 | Waitlist UI, email dispatch/reminders, owner earnings/occupancy dashboard, admin reconciliation UI | Done |
 | 6 | Mobile-friendly frontend polish and accessibility | Done |
 | 7 | Unit, integration, E2E, 100-request concurrency test, load tests before/after optimisation | Done |
-| 8 | CI/CD, logging, monitoring, backups, deployment | Done locally; hosted deployment + GitHub Actions run pending credentials |
+| 8 | CI/CD, logging, monitoring, backups, deployment | Done; GitHub CI green + GHCR images published; permanent host pending credentials |
 | 9 | README with live demo, limited-access demo logins, fake data, architecture diagram, measured results, decisions, limitations | Next |
 
 Stage 7 load, concurrency, and performance measurements and the Stage 8
 backup/restore drill were run locally and are reported in
 [How Stage 7 behaves](#how-stage-7-behaves-e2e-concurrency-load) and
 [How Stage 8 behaves](#how-stage-8-behaves-observability-backups-deployment-cicd).
-The deployed-demo measurements required by Requirements §5.3, a public HTTPS
-deployment, and the fresh-host restore drill still need to be taken on the
-Stage 9 hosted deployment.
+The deployed-demo measurements required by Requirements §5.3, a permanent
+public HTTPS deployment on a cloud host, and the fresh-host restore drill still
+need to be taken on the Stage 9 hosted deployment (the current demo link is a
+temporary Cloudflare Quick Tunnel from the local Compose stack).
 
 ## Payment gateway
 

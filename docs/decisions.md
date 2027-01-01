@@ -1259,10 +1259,37 @@ there is no log aggregator, Alertmanager notification path, WAL/PITR, or
 automatic off-host backup copy. The ≤24 h RPO is a schedule target only if the
 backup container/host stays up; the ~1.1 s restore drill on a 71 KB local
 database is not a fresh-host RTO ≤1 h demonstration at production scale, and
-the manual live-database swap procedure was not executed. GitHub Actions,
-GHCR publish, Linux Playwright/Chromium execution, and hosted deployment have
-**not** run because there is no commit/remote or hosting credentials yet;
-real Razorpay test-mode checkout/live webhooks still need user keys and a
-public HTTPS tunnel. One full Windows test run launched in parallel with
-web/build checks crashed two Vitest worker forks; isolated reruns passed all
-152 tests, and CI runs the suites sequentially.
+the manual live-database swap procedure was not executed. At the time this ADR
+was written, GitHub Actions, GHCR publish, Linux Playwright/Chromium execution,
+and hosted deployment had **not** run because there was no commit/remote or
+hosting credentials; real Razorpay test-mode checkout/live webhooks still need
+user keys and a public HTTPS tunnel. One full Windows test run launched in
+parallel with web/build checks crashed two Vitest worker forks; isolated reruns
+passed all 152 tests, and CI runs the suites sequentially.
+
+**Addendum (2026-12-31, published to GitHub).** The repository was committed
+and pushed to <https://github.com/dhruvsingh895/turfbook> (public), superseding
+the "no commit/remote" status above. GitHub Actions CI run `53019542695` on
+`16efc98` passed all four jobs: API typecheck + 152 tests + build on Postgres 17
+and Redis 7 services; web typecheck + build; the 6 mobile E2E tests on Linux
+bundled Chromium; and Docker Compose config validation + API/web image builds.
+Linux CI exposed and we fixed two issues that Windows Edge had masked: the
+admin application card grid track overflowed by 2 px under Linux fallback fonts
+(`grid-template-columns: minmax(0, 1fr)`, `min-width: 0`, non-shrinking badge,
+`overflow-wrap: anywhere` on the applicant line), and the admin E2E test
+asserted the transient "reconciliation waiting" line that the page's immediate
+status poll could replace (it now waits for the `202` create response and the
+stable `RUNNING` summary). The admin spec had its pending applicant emails
+lengthened with unbreakable local parts so the wrap regression is caught on any
+font metric; local reruns passed admin 3/3 (`--repeat-each=3`) and the full
+suite 6/6 (48.9s), with CSS now 38.60 kB / 8.88 kB gzip. Publish workflow
+dispatch `53019783157` built and pushed `ghcr.io/dhruvsingh895/turfbook-api` and
+`ghcr.io/dhruvsingh895/turfbook-web` (`latest` + short-SHA tags); both were
+pulled anonymously and run locally with Compose. A Cloudflare Quick Tunnel then
+exposed the stack over public HTTPS, and `/healthz`, `/`, `/api/v1/turfs`, SPA
+fallback, admin login (`HttpOnly; Secure; SameSite=Lax` cookie), `/auth/me`
+`ADMIN`, bad-Origin logout 403, logout 204, post-logout 401, and `ops:check`
+`ok: true` all passed through the tunnel. Permanent cloud hosting with a
+domain/TLS, real Razorpay test keys + live webhook, off-host backups, and
+production-volume restore/load measurements remain pending for Stage 9; the
+tunnel is temporary and served from the dev PC.

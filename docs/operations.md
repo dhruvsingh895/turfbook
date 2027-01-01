@@ -351,8 +351,8 @@ database.
 
 ## 5. CI/CD workflows
 
-Committed under `.github/workflows/` (not executed on GitHub yet because this
-workspace has no git commits/remote):
+Committed under `.github/workflows/` and run on GitHub in
+<https://github.com/dhruvsingh895/turfbook>:
 
 - `ci.yml` — on push to `main` and pull requests:
   - **api:** Node 24, `npm ci`, typecheck, `npm test` against Postgres 17 and
@@ -379,14 +379,30 @@ and `WEB_IMAGE=ghcr.io/<owner>/turfbook-web:<tag>` in `.env.production`, and use
 `docker compose ... pull api web && docker compose ... up -d` instead of
 `--build`.
 
-**Not verified in GitHub:** Actions jobs, Playwright on the GitHub runner, GHCR
-login/push, and hosted deployment have not run because the repository has no
-commits or remote yet. Equivalent local steps (API/web/e2e checks, Compose
-build/config, Prometheus validation) were run on Windows.
+**Verified on GitHub (2026-12-31):** CI run `53019542695` on `16efc98` passed
+all four jobs on `ubuntu-latest` (API: typecheck, 152 tests against Postgres 17
++ Redis 7, build; web: typecheck + build; mobile E2E: 6 tests with bundled
+Chromium on Linux; docker: Compose config + API/web image builds). Two issues
+surfaced only on Linux and were fixed: the admin application card grid track
+overflowed by 2 px under Linux fallback fonts (fixed with
+`grid-template-columns: minmax(0, 1fr)`, `min-width: 0`, a non-shrinking badge,
+and wrapping applicant text), and the admin E2E test asserted a transient
+"reconciliation waiting" line that the immediate status poll could replace
+(now waits for the `202` create response and the stable `RUNNING` summary
+before processing the run). Publish workflow dispatch `53019783157` built and
+pushed `ghcr.io/dhruvsingh895/turfbook-api` and
+`ghcr.io/dhruvsingh895/turfbook-web` (`latest` + short-SHA tags); the images
+were pulled anonymously and started with Compose.
+
+**Not yet verified:** a permanent cloud-host/domain/TLS deployment. The current
+live demo uses the local Compose stack (started from the published GHCR images)
+behind a temporary Cloudflare Quick Tunnel; see section 6 for the permanent
+host checklist.
 
 ## 6. Deployment checklist (for Stage 9 hosted demo)
 
-1. Push the repository to GitHub and confirm CI passes.
+1. Push the repository to GitHub and confirm CI passes (done: public repo at
+   `dhruvsingh895/turfbook`, CI green, GHCR images published).
 2. Provision a Docker host (or VM) with a domain and HTTPS termination in front
    of `web:8080`.
 3. Create `.env.production` from `.env.production.example` with strong secrets,
