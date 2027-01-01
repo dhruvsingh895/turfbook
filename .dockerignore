@@ -1,11 +1,11 @@
-# Root build context is used only for the API image; keep it small and secret-free.
+# Root build context is used by the API image and the Render all-in-one image
+# (deploy/render/Dockerfile); keep it small and secret-free.
 .git
 .github
 **/node_modules
 **/dist
 api/tests
 e2e
-web
 docs
 backups
 *.log

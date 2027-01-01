@@ -165,3 +165,12 @@ jobs:
       - name: Build API and web images from compose
         run: |
           docker compose --env-file .env.production -f docker-compose.prod.yml build api web
+
+      - name: Build Render all-in-one image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/render/Dockerfile
+          push: false
+          cache-from: type=gha,scope=render
+          cache-to: type=gha,mode=max,scope=render
